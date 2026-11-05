@@ -142,6 +142,15 @@ describe('Guide text synced to an audio clip', () => {
     expect(mocks.stop).toHaveBeenCalledTimes(1);
   });
 
+  it('looks for the clip of the word the student picked', () => {
+    Object.assign(mocks.state, {wordKey: 'blue'});
+
+    startClip();
+
+    expect(mocks.findGuideClip).toHaveBeenCalledWith('guide-1', 'en', 'blue');
+    Object.assign(mocks.state, {wordKey: undefined});
+  });
+
   it('uses Web Speech when a guide has no clip', () => {
     mocks.findGuideClip.mockReturnValue(undefined);
 

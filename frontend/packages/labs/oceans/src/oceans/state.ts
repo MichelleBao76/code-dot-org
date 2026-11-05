@@ -58,6 +58,8 @@ export interface State {
   /** Set to true when the current mode should render sea-creature images. */
   loadCreatureImages: boolean | null;
   word: string | null;
+  /** i18n key of the word the student picked, e.g. 'blue'. */
+  wordKey: string | null;
   trainingQuestion: string | null;
   currentInstructionsPage: number;
   pondFishBounds: PondFishBound[] | null;
@@ -133,6 +135,7 @@ const initialState: State = {
   loadTrashImages: null,
   loadCreatureImages: null,
   word: null,
+  wordKey: null,
   trainingQuestion: null,
   currentInstructionsPage: 0,
   pondFishBounds: null,

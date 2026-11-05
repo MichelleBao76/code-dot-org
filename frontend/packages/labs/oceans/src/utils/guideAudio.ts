@@ -4,30 +4,49 @@
  * and duration.
  *
  * Clips live at src/assets/guide-audio/<language>/<guide id>.<mp3|m4a>, and a
- * guide with no clip simply uses Web Speech.
+ * guide with no clip simply uses Web Speech.  A message containing the word
+ * the student picked has one clip per word: <guide id>.<word key>.<mp3|m4a>.
+ * scripts/generateGuideAudio.mjs generates all of these.
  */
-const clipUrls = import.meta.glob('../assets/guide-audio/*/*.{mp3,m4a}', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-}) as Record<string, string>;
+export type ClipLoader = () => Promise<string>;
 
-/** How long a clip may take to start before the guide falls back without it. */
+// Loaded on demand: library builds inline `?url` assets as data URIs, so
+// importing eagerly would put every clip of every language in the main bundle.
+const clipLoaders = import.meta.glob<string>(
+  '../assets/guide-audio/*/*.{mp3,m4a}',
+  {query: '?url', import: 'default'},
+);
+
+/** How long a clip may take to load and start before the guide moves on. */
 const START_TIMEOUT_MS = 4000;
 
-/** The clip for a guide in `lang`, trying "es-mx" and then "es". */
+/** The clip name for a guide.  Several guides can share one message. */
+export const clipNameFor = (guideId: string): string =>
+  guideId.replace(/^.*-(training-generic-please-continue)-count-\d+$/, '$1');
+
+/**
+ * The clip for a guide in `lang`, trying "es-mx" and then "es".
+ *
+ * @param wordKey - The word the student picked, for messages that include it.
+ */
 export function findGuideClip(
   guideId: string,
   lang: string,
-): string | undefined {
+  wordKey?: string | null,
+): ClipLoader | undefined {
   const fullLang = lang.toLowerCase().replace('_', '-');
-  const candidates = [fullLang, fullLang.split('-')[0]];
-  for (const candidate of candidates) {
-    for (const extension of ['mp3', 'm4a']) {
-      const url =
-        clipUrls[`../assets/guide-audio/${candidate}/${guideId}.${extension}`];
-      if (url) {
-        return url;
+  const name = clipNameFor(guideId);
+  const names = wordKey ? [`${name}.${wordKey}`, name] : [name];
+  for (const candidate of [fullLang, fullLang.split('-')[0]]) {
+    for (const clipName of names) {
+      for (const extension of ['mp3', 'm4a']) {
+        const loader =
+          clipLoaders[
+            `../assets/guide-audio/${candidate}/${clipName}.${extension}`
+          ];
+        if (loader) {
+          return loader;
+        }
       }
     }
   }
@@ -47,12 +66,12 @@ export interface SyncedAudio {
   stop: () => void;
 }
 
-/** Plays `url`, reporting progress until it ends, fails, or is stopped. */
+/** Loads and plays a clip, reporting progress until it ends or is stopped. */
 export function playSynced(
-  url: string,
+  loadClip: ClipLoader,
   {onProgress, onEnd, onFail}: SyncedAudioCallbacks,
 ): SyncedAudio {
-  const audio = new Audio(url);
+  let audio: HTMLAudioElement | null = null;
   let finished = false;
   let frame = 0;
 
@@ -64,12 +83,12 @@ export function playSynced(
   const fail = () => {
     if (!finished) {
       release();
-      audio.pause();
+      audio?.pause();
       onFail();
     }
   };
   const tick = () => {
-    if (finished) {
+    if (finished || !audio) {
       return;
     }
     if (Number.isFinite(audio.duration) && audio.duration > 0) {
@@ -79,17 +98,23 @@ export function playSynced(
   };
   const startTimer = setTimeout(fail, START_TIMEOUT_MS);
 
-  audio.addEventListener('playing', () => clearTimeout(startTimer));
-  audio.addEventListener('error', fail);
-  audio.addEventListener('ended', () => {
-    if (!finished) {
-      release();
-      onProgress(1);
-      onEnd();
+  loadClip().then(url => {
+    if (finished) {
+      return;
     }
-  });
-  audio.play()?.catch(fail);
-  frame = requestAnimationFrame(tick);
+    audio = new Audio(url);
+    audio.addEventListener('playing', () => clearTimeout(startTimer));
+    audio.addEventListener('error', fail);
+    audio.addEventListener('ended', () => {
+      if (!finished) {
+        release();
+        onProgress(1);
+        onEnd();
+      }
+    });
+    audio.play()?.catch(fail);
+    frame = requestAnimationFrame(tick);
+  }, fail);
 
   return {
     // Mark finished before pausing: pausing fires one last time update, which
@@ -97,7 +122,7 @@ export function playSynced(
     stop: () => {
       if (!finished) {
         release();
-        audio.pause();
+        audio?.pause();
       }
     },
   };

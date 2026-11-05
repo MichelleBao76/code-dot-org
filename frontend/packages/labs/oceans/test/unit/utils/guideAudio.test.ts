@@ -1,6 +1,10 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {findGuideClip, playSynced} from '../../../src/utils/guideAudio';
+import {
+  clipNameFor,
+  findGuideClip,
+  playSynced,
+} from '../../../src/utils/guideAudio';
 
 class FakeAudio extends EventTarget {
   static last: FakeAudio;
@@ -23,6 +27,12 @@ describe('playSynced', () => {
     onEnd: vi.fn(),
     onFail: vi.fn(),
   });
+  /** Starts a clip and lets it finish loading. */
+  const start = async (cb: ReturnType<typeof callbacks>) => {
+    const clip = playSynced(async () => 'clip.mp3', cb);
+    await vi.advanceTimersByTimeAsync(0);
+    return clip;
+  };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -43,9 +53,9 @@ describe('playSynced', () => {
     vi.unstubAllGlobals();
   });
 
-  it('reports progress on every frame once the duration is known', () => {
+  it('reports progress on every frame once the duration is known', async () => {
     const cb = callbacks();
-    playSynced('clip.mp3', cb);
+    await start(cb);
 
     runFrame();
     expect(cb.onProgress).not.toHaveBeenCalled();
@@ -60,9 +70,9 @@ describe('playSynced', () => {
     expect(cb.onProgress).toHaveBeenLastCalledWith(0.5);
   });
 
-  it('finishes at full progress when the clip ends', () => {
+  it('finishes at full progress when the clip ends', async () => {
     const cb = callbacks();
-    playSynced('clip.mp3', cb);
+    await start(cb);
 
     FakeAudio.last.dispatchEvent(new Event('ended'));
 
@@ -70,9 +80,9 @@ describe('playSynced', () => {
     expect(cb.onEnd).toHaveBeenCalledTimes(1);
   });
 
-  it('reports nothing after stop, even though pausing fires an update', () => {
+  it('reports nothing after stop, even though pausing fires an update', async () => {
     const cb = callbacks();
-    const clip = playSynced('clip.mp3', cb);
+    const clip = await start(cb);
     FakeAudio.last.duration = 10;
     FakeAudio.last.currentTime = 1;
 
@@ -89,35 +99,63 @@ describe('playSynced', () => {
   it('fails when the browser blocks or rejects playback', async () => {
     FakeAudio.playResult = Promise.reject(new Error('NotAllowedError'));
     const cb = callbacks();
-    playSynced('clip.mp3', cb);
-
-    await vi.advanceTimersByTimeAsync(0);
+    await start(cb);
 
     expect(cb.onFail).toHaveBeenCalledTimes(1);
   });
 
-  it('fails when the file cannot be loaded', () => {
+  it('fails when the file cannot be loaded', async () => {
     const cb = callbacks();
-    playSynced('missing.mp3', cb);
+    await start(cb);
 
     FakeAudio.last.dispatchEvent(new Event('error'));
 
     expect(cb.onFail).toHaveBeenCalledTimes(1);
   });
 
-  it('fails if the clip never starts, so text is never left blank', () => {
+  it('fails if the clip never starts, so text is never left blank', async () => {
     FakeAudio.playResult = new Promise(() => {});
     const cb = callbacks();
-    playSynced('slow.mp3', cb);
+    await start(cb);
 
     vi.advanceTimersByTime(5000);
 
     expect(cb.onFail).toHaveBeenCalledTimes(1);
   });
 
-  it('does not time out once the clip is playing', () => {
+  it('fails if the clip file never finishes loading', async () => {
     const cb = callbacks();
-    playSynced('clip.mp3', cb);
+    playSynced(() => new Promise(() => {}), cb);
+
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(cb.onFail).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails if the clip file cannot be fetched', async () => {
+    const cb = callbacks();
+    playSynced(() => Promise.reject(new Error('offline')), cb);
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(cb.onFail).toHaveBeenCalledTimes(1);
+  });
+
+  it('never starts a clip that was stopped while loading', async () => {
+    const cb = callbacks();
+    const before = FakeAudio.last;
+    const clip = playSynced(async () => 'clip.mp3', cb);
+
+    clip.stop();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(FakeAudio.last).toBe(before);
+    expect(cb.onFail).not.toHaveBeenCalled();
+  });
+
+  it('does not time out once the clip is playing', async () => {
+    const cb = callbacks();
+    await start(cb);
 
     FakeAudio.last.dispatchEvent(new Event('playing'));
     vi.advanceTimersByTime(60_000);
@@ -129,5 +167,21 @@ describe('playSynced', () => {
 describe('findGuideClip', () => {
   it('returns nothing for a guide with no clip', () => {
     expect(findGuideClip('no-such-guide', 'en-US')).toBeUndefined();
+    expect(findGuideClip('no-such-guide', 'en-US', 'blue')).toBeUndefined();
+  });
+});
+
+describe('clipNameFor', () => {
+  it('leaves ordinary guide ids alone', () => {
+    expect(clipNameFor('fishvtrash-training-init1')).toBe(
+      'fishvtrash-training-init1',
+    );
+  });
+
+  it('gives guides that share a message the same clip', () => {
+    const shared = 'training-generic-please-continue';
+    expect(clipNameFor(`fishvtrash-${shared}-count-100`)).toBe(shared);
+    expect(clipNameFor(`creaturesvtrash-${shared}-count-250`)).toBe(shared);
+    expect(clipNameFor(`fishlong-${shared}-count-150`)).toBe(shared);
   });
 });

@@ -13,7 +13,12 @@ import guide from '@/oceans/models/guide';
 import type {GuideEntry} from '@/oceans/models/guideTypes';
 import soundLibrary from '@/oceans/models/soundLibrary';
 import {getState, setState} from '@/oceans/state';
-import {findGuideClip, playSynced, type SyncedAudio} from '@/utils/guideAudio';
+import {
+  findGuideClip,
+  playSynced,
+  type ClipLoader,
+  type SyncedAudio,
+} from '@/utils/guideAudio';
 import {cancel as cancelSpeech, speak} from '@/utils/speech';
 
 /**
@@ -125,7 +130,7 @@ class Guide extends React.Component<Record<string, never>> {
     const state = getState();
     // `?tts=xx` still overrides the language, for testing.
     const lang = state.textToSpeechLocale || state.locale || 'en';
-    const clip = findGuideClip(currentGuide.id, lang);
+    const clip = findGuideClip(currentGuide.id, lang, state.wordKey);
     if (clip) {
       this.playClip(currentGuide, clip, lang);
       return true;
@@ -134,14 +139,14 @@ class Guide extends React.Component<Record<string, never>> {
   }
 
   /** Plays a guide's clip, revealing its text in step with the voice. */
-  playClip(currentGuide: GuideEntry, url: string, lang: string) {
+  playClip(currentGuide: GuideEntry, loadClip: ClipLoader, lang: string) {
     const text = currentGuide.textFn(getState());
     // Text that has already finished typing stays on screen as it is.
     const syncText = !getState().guideShowing;
     this.speechGuideId = currentGuide.id;
     this.syncedGuideId = syncText ? currentGuide.id : null;
     this.syncedChars = 0;
-    this.activeClip = playSynced(url, {
+    this.activeClip = playSynced(loadClip, {
       onProgress: fraction => {
         const chars = Math.floor(fraction * text.length);
         if (syncText && chars !== this.syncedChars) {

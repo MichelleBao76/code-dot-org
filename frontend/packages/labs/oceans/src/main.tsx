@@ -37,7 +37,8 @@ function getInitialMode(): AppModeValue {
  *   - content-box sizing reset for #container-react (matches the curriculum
  *     path's Rails defaults; the studio applies the same reset).
  *
- * A compact mode-picker and URL-param support (?mode=, ?guides=, ?tts=) are
+ * A compact mode-picker and URL-param support (?mode=, ?guides=, ?tts=,
+ * ?lang= for a built-in language such as es-MX or hi-IN) are
  * added for local development and Playwright testing without changing the
  * dimensions or box-model of the embedded lab.
  */
@@ -100,6 +101,7 @@ function DemoShell() {
             appMode={appMode}
             guides={params.get('guides') ?? undefined}
             textToSpeechLocale={params.get('tts') ?? undefined}
+            locale={params.get('lang') ?? undefined}
             onContinue={handleContinue}
           />
         </div>

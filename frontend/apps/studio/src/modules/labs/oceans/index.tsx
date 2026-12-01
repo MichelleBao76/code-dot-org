@@ -1,6 +1,7 @@
 import {Box} from '@mui/material';
 import {useSearch} from '@tanstack/react-router';
 
+import {useLocalization} from '@code-dot-org/core/plugins/localization';
 import {useLevelProperties} from '@code-dot-org/lab/contexts';
 import OceansLab from '@code-dot-org/oceans-lab';
 import '@code-dot-org/oceans-lab/styles.css';
@@ -32,6 +33,11 @@ export default function OceansContainer({onContinue}: LabEntrypointProps) {
   const search = useSearch({strict: false});
   const textToSpeechLocale =
     typeof search.tts === 'string' ? search.tts : undefined;
+  // The site's language. The lab has Spanish (Spain and Latin America),
+  // Hindi, Marathi, and Turkish built in, so these work offline; any other
+  // language shows English. Changing it restarts the activity in the new
+  // language (training is saved per language).
+  const locale = useLocalization();
 
   return (
     <Box className="oceans-lab-shell">
@@ -40,6 +46,7 @@ export default function OceansContainer({onContinue}: LabEntrypointProps) {
           appMode={appMode}
           guides={guides}
           textToSpeechLocale={textToSpeechLocale}
+          locale={locale}
           onContinue={onContinue}
         />
       </Box>

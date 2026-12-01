@@ -193,6 +193,16 @@
   color: var(--ocean-color-white);
 }
 
+/* Word buttons have a fixed width, so translated words such as
+   "En peligro de extinción" wrap instead of running past the edge. */
+.ocean-word-button {
+  white-space: normal;
+  overflow-wrap: break-word;
+  padding-left: 0.5em;
+  padding-right: 0.5em;
+  vertical-align: middle;
+}
+
 .ocean-word-button--2col {
   width: 20%;
   margin-left: 14%;

@@ -25,6 +25,7 @@
     "build": "vite build",
     "clean": "rimraf dist",
     "dev": "vite",
+    "import:translations": "node scripts/importFishTranslations.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
     "prettier": "prettier --check .",

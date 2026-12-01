@@ -21,7 +21,7 @@ export default class UI extends React.Component {
 
     return (
       <section aria-label={I18n.t('a11yLab')} lang={I18n.getLocale()}>
-        <ConnectivityStatus />
+        <ConnectivityStatus state={state} />
         <div inert={state.showConfirmationDialog || undefined}>
           {isLoading && <Loading />}
           {currentMode === Modes.Words && <Words />}

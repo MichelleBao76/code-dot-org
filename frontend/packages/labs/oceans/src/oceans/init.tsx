@@ -24,6 +24,8 @@ export interface InitAllOptions {
   backgroundCanvas: HTMLCanvasElement;
   appMode: string;
   onContinue?: () => void;
+  /** Other activities available offline; see `OceansLabProps`. */
+  offlineActivities?: string[];
   guides?: string;
   textToSpeechLocale?: string;
   locale?: string;

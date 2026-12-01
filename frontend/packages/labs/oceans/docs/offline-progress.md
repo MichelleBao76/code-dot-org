@@ -43,6 +43,18 @@ caching work assigned to Parts 1–2. This change does not install a service wor
 claim that course materials have been downloaded. Integrate and test those changes
 before demonstrating complete offline access.
 
+When the browser goes offline, the notice lists what still works. Everything in the
+open activity keeps working, because images and sounds are bundled and the image
+model loads during the loading screen: training the AI, watching it sort, exploring
+the results, and choosing a new word in the long word activity (the demo lists only
+sorting). It then says that moving on to the next lesson needs internet.
+
+The host can list other activities it has downloaded through the `offlineActivities`
+prop (for example, lesson titles). Those appear as "Also downloaded for offline use",
+and the last line changes to "other lessons that are not downloaded". Updating the
+prop does not restart the activity, so the caching work can pass the list as
+downloads finish. The studio does not pass it yet.
+
 ## Automated checks
 
 `test/unit/oceans/progress.test.ts` covers both classifier restores, predictions after

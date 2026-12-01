@@ -12,6 +12,7 @@ import {
 } from './oceans/constants';
 import {initAll, stopUIRerender} from './oceans/init';
 import Sounds from './oceans/Sounds';
+import {setState} from './oceans/state';
 
 /** Props for the OceansLab React component. */
 export interface OceansLabProps {
@@ -29,6 +30,12 @@ export interface OceansLabProps {
   textToSpeechLocale?: string;
   /** Called when the user advances past the current activity. */
   onContinue?: () => void;
+  /**
+   * Names of other activities (for example, lesson titles) that the host has
+   * downloaded and can open without internet. The offline notice lists them;
+   * leave unset when nothing else is downloaded.
+   */
+  offlineActivities?: string[];
 }
 
 /**
@@ -42,6 +49,7 @@ export default function OceansLab({
   progressKey = 'oceans-local',
   textToSpeechLocale,
   onContinue,
+  offlineActivities,
   locale,
   i18n,
 }: OceansLabProps) {
@@ -55,6 +63,12 @@ export default function OceansLab({
   // Stable ref so onContinue identity changes never retrigger initAll.
   const onContinueRef = useRef(onContinue);
   onContinueRef.current = onContinue;
+
+  // The downloaded list can grow while the student works. Keep it out of the
+  // initAll dependencies so a finished download never restarts the activity.
+  const offlineActivitiesRef = useRef(offlineActivities);
+  offlineActivitiesRef.current = offlineActivities;
+  const offlineActivitiesKey = JSON.stringify(offlineActivities ?? []);
 
   // Wrapper with a stable identity for the initAll dependency array.
   const stableOnContinue = useCallback(() => {
@@ -76,6 +90,7 @@ export default function OceansLab({
       locale,
       i18n,
       onContinue: stableOnContinue,
+      offlineActivities: offlineActivitiesRef.current ?? [],
       canvas: canvasRef.current as HTMLCanvasElement,
       backgroundCanvas: backgroundCanvasRef.current as HTMLCanvasElement,
       playSound: sounds.play.bind(sounds),
@@ -95,6 +110,11 @@ export default function OceansLab({
     locale,
     i18n,
   ]);
+
+  // Declared after the initAll effect so it runs after the state is set up.
+  useEffect(() => {
+    setState({offlineActivities: JSON.parse(offlineActivitiesKey)});
+  }, [offlineActivitiesKey]);
 
   // 16:9 responsive wrapper — padding-top 56.25% creates the aspect-ratio box.
   // Canvas JS resolution is set to 1024×576 by initAll; CSS width/height 100%

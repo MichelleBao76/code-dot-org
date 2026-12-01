@@ -20,7 +20,10 @@ for (const mode of ['fishvtrash', 'long']) {
     );
     await context.setOffline(true);
     await expect(page.locator('.ocean-connectivity')).toContainText(
-      'appear to be offline',
+      'You are offline',
+    );
+    await expect(page.locator('.ocean-connectivity')).toContainText(
+      'Available offline here:',
     );
     await expect(yes).not.toHaveAttribute('aria-disabled', 'true');
     await yes.click();

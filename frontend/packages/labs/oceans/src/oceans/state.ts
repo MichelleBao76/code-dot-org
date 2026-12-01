@@ -96,6 +96,11 @@ export interface State {
   rewind: boolean;
   /** Callback fired when the user advances past the current activity. */
   onContinue: (() => void) | undefined;
+  /**
+   * Names of other activities the host has downloaded for offline use, listed
+   * in the offline notice. Empty when the host has not downloaded any.
+   */
+  offlineActivities: string[];
   /** Whether to display the training-mode control panel. */
   displayControls: boolean | null;
   /** Whether the training confirmation header is open/expanded. */
@@ -163,6 +168,7 @@ const initialState: State = {
   fishCount: 0,
   rewind: false,
   onContinue: undefined,
+  offlineActivities: [],
   displayControls: null,
   headOpen: null,
   pondFishTransitionStartTime: null,

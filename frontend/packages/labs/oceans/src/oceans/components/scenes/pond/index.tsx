@@ -8,6 +8,7 @@ import {Body, Button} from '@/oceans/components/common';
 import PondPanel from '@/oceans/components/scenes/pond/PondPanel';
 import constants, {AppMode, Modes} from '@/oceans/constants';
 import {describeObject} from '@/oceans/describeObject';
+import {getPerformanceFeedback} from '@/oceans/feedback';
 import helpers, {$time} from '@/oceans/helpers';
 import I18n from '@/oceans/i18n';
 import modeHelpers from '@/oceans/modeHelpers';
@@ -226,6 +227,7 @@ class Pond extends React.Component {
 
   render() {
     const state = getState();
+    const feedback = getPerformanceFeedback(state);
 
     const showInfoButton =
       isFishVariantMode(state.appMode) &&
@@ -369,6 +371,11 @@ class Pond extends React.Component {
               word: state.word ?? '',
             })}
           </p>
+          {feedback && (
+            <p className="ocean-accessible-results__feedback">
+              {I18n.t(feedback.key, feedback.options)}
+            </p>
+          )}
           <h3>
             {I18n.t(state.showRecallFish ? 'a11yNotMatching' : 'a11yMatching')}
           </h3>

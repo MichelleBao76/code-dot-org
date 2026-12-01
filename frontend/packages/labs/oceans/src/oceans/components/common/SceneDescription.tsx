@@ -2,6 +2,7 @@ import {useLayoutEffect, useRef} from 'react';
 
 import {Modes} from '@/oceans/constants';
 import {describeObject} from '@/oceans/describeObject';
+import {getPerformanceFeedback} from '@/oceans/feedback';
 import I18n from '@/oceans/i18n';
 import type {State} from '@/oceans/state';
 
@@ -20,8 +21,14 @@ export default function SceneDescription({state}: {state: State}) {
   };
   let status = '';
   if (state.currentMode === Modes.Training) {
+    const examples = state.yesCount + state.noCount;
     status = state.isRunning
-      ? I18n.t('a11yNextObject')
+      ? [
+          examples > 0 && I18n.t('a11yTrainingCount', {count: examples}),
+          I18n.t('a11yNextObject'),
+        ]
+          .filter(Boolean)
+          .join(' ')
       : I18n.t('a11yQuestion', {
           number: state.trainingIndex + 1,
           question: state.trainingQuestion ?? '',
@@ -61,6 +68,8 @@ export default function SceneDescription({state}: {state: State}) {
             total: state.fishData.length,
             word: state.word ?? '',
           });
+    const feedback = getPerformanceFeedback(state);
+    if (feedback) status += ' ' + I18n.t(feedback.key, feedback.options);
   }
   return (
     <>

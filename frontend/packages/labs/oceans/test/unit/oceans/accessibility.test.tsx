@@ -80,13 +80,16 @@ it('announces the correct total on the results scene', () => {
   setState({
     currentMode: Modes.Pond,
     totalCorrectPredictions: 25,
-    fishData: Array.from({length: 30}, (_, index) =>
-      new TrashOceanObject(index),
+    fishData: Array.from(
+      {length: 30},
+      (_, index) => new TrashOceanObject(index),
     ),
   });
   const {getByRole} = render(<SceneDescription state={getState()} />);
   expect(getByRole('status').textContent).toBe(
-    'The AI correctly classified 25 out of 30 objects.',
+    'The AI correctly classified 25 out of 30 objects. ' +
+      'The AI still made some mistakes. Choose Train More and label more ' +
+      'examples to help it improve.',
   );
 });
 

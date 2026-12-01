@@ -48,6 +48,9 @@ class Train extends React.Component<Record<string, never>, TrainState> {
         </div>
         <div className="ocean-counter">
           <img src={counterIcon} className="ocean-counter__img" alt="" />
+          <span className="ocean-visually-hidden">
+            {I18n.t('a11yTrainingCounter')}{' '}
+          </span>
           <span className="ocean-counter__num" id="uitest-train-count">
             {Math.min(999, state.yesCount + state.noCount)}
           </span>

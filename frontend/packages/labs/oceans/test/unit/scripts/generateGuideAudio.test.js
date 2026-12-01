@@ -3,8 +3,10 @@ import path from 'node:path';
 import {describe, expect, it, vi} from 'vitest';
 
 import {
+  DEFAULT_VOICES,
   buildSsml,
   guideMessageKeys,
+  labStrings,
   listClips,
   synthesize,
   wordChoices,
@@ -51,6 +53,52 @@ describe('guide audio clip list', () => {
       expect(clipText, guide.id).toBe(guide.textFn(state));
     }
   });
+});
+
+describe.each(['es-ES', 'es-MX', 'hi-IN', 'mr-IN', 'tr-TR'])(
+  '%s narration',
+  lang => {
+    const localStrings = labStrings(lang);
+    const localKeys = guideMessageKeys(
+      [
+        read('src/oceans/models/guidesHoc.ts'),
+        read('src/oceans/models/guidesK5.ts'),
+      ],
+      localStrings,
+    );
+    const localClips = listClips(localStrings, localKeys, words, lang);
+
+    it('has a clip for every message and word, with a default voice', () => {
+      expect(localKeys).toEqual(keys);
+      expect(localClips.map(clip => clip.name)).toEqual(
+        clips.map(clip => clip.name),
+      );
+      expect(DEFAULT_VOICES[lang]).toMatch(new RegExp(`^${lang}-\\w+Neural$`));
+    });
+
+    it.each([
+      ['HoC', guidesHoc],
+      ['K5', guidesK5],
+    ])('says exactly the text of every %s guide on screen', (_, guides) => {
+      I18n.initI18n({}, lang);
+      const byName = new Map(localClips.map(clip => [clip.name, clip.text]));
+      for (const guide of guides) {
+        const isLong = guide.id.startsWith('fishlong');
+        const word = isLong ? 'spooky' : 'blue';
+        const state = {word: I18n.t(word), fishData: new Array(100)};
+        const name = clipNameFor(guide.id);
+        const clipText = byName.get(name) ?? byName.get(`${name}.${word}`);
+        expect(clipText, guide.id).toBe(guide.textFn(state));
+        expect(clipText, guide.id).not.toBe(
+          clips.find(clip => clip.name === name)?.text,
+        );
+      }
+    });
+  },
+);
+
+it('reads any other language as English', () => {
+  expect(labStrings('fr')).toEqual(strings);
 });
 
 describe('buildSsml', () => {

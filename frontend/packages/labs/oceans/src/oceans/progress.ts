@@ -7,6 +7,8 @@ interface Checkpoint {
   yesCount: number;
   noCount: number;
   word: string | null;
+  /** Which word was picked, so narration finds its clip; absent in old saves. */
+  wordKey?: string | null;
   trainingQuestion: string | null;
   guideDismissals: string[];
   /** Stage to resume at; older saves without it resume at training. */
@@ -80,6 +82,11 @@ export function configureProgress(progressKey?: string, locale = 'en'): void {
       saved.noCount < 0 ||
       !(saved.word === null || typeof saved.word === 'string') ||
       !(
+        saved.wordKey === undefined ||
+        saved.wordKey === null ||
+        typeof saved.wordKey === 'string'
+      ) ||
+      !(
         saved.trainingQuestion === null ||
         typeof saved.trainingQuestion === 'string'
       ) ||
@@ -132,6 +139,7 @@ export function restoreProgress(): void {
       yesCount: saved.yesCount,
       noCount: saved.noCount,
       word: saved.word,
+      wordKey: saved.wordKey ?? null,
       trainingQuestion: saved.trainingQuestion,
       guideDismissals: saved.guideDismissals,
     });
@@ -152,6 +160,7 @@ export function saveProgress(): void {
       yesCount: state.yesCount,
       noCount: state.noCount,
       word: state.word,
+      wordKey: state.wordKey,
       trainingQuestion: state.trainingQuestion,
       guideDismissals: state.guideDismissals,
       stage: currentStage(),

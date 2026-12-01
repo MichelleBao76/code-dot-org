@@ -10,7 +10,12 @@
  * Generate, with AZURE_SPEECH_KEY and AZURE_SPEECH_REGION set:
  *   yarn generate:guide-audio --lang en --voice en-US-JennyNeural
  *
- * Other languages take their strings from apps/i18n/fish:
+ * The lab's built-in languages (es-ES, es-MX, hi-IN, mr-IN, tr-TR) read their
+ * text from i18n/locales and have a default voice, so this is enough:
+ *   yarn generate:guide-audio --lang hi-IN
+ *   yarn generate:guide-audio --lang all      (English and all five)
+ *
+ * Any other language needs its strings and a voice:
  *   yarn generate:guide-audio --lang de --voice de-DE-KatjaNeural \
  *     --strings path/to/de_de.json
  *
@@ -28,12 +33,41 @@ const LAB_ROOT = path.resolve(
   '..',
 );
 const OUTPUT_FORMAT = 'audio-24khz-48kbitrate-mono-mp3';
-const DEFAULT_VOICES = {en: 'en-US-JennyNeural'};
+/** Azure neural voices for the lab's languages (female, like Jenny). */
+export const DEFAULT_VOICES = {
+  en: 'en-US-JennyNeural',
+  'es-ES': 'es-ES-ElviraNeural',
+  'es-MX': 'es-MX-DaliaNeural',
+  'hi-IN': 'hi-IN-SwaraNeural',
+  'mr-IN': 'mr-IN-AarohiNeural',
+  'tr-TR': 'tr-TR-EmelNeural',
+};
+const BUILT_IN_LOCALES = ['es-ES', 'es-MX', 'hi-IN', 'mr-IN', 'tr-TR'];
 /** Azure's free tier allows few requests a minute, so pace them. */
 const DELAY_MS = 3200;
 const MAX_RETRIES = 4;
 
 const readLabFile = file => readFileSync(path.join(LAB_ROOT, file), 'utf8');
+const readLabJson = file => JSON.parse(readLabFile(file));
+
+/**
+ * The text the lab shows in `lang`, the same way src/oceans/i18n.ts builds it:
+ * English, then drafts, then Code.org's official translations on top.
+ */
+export function labStrings(lang) {
+  const english = readLabJson('i18n/oceans.json');
+  const locale = BUILT_IN_LOCALES.find(
+    candidate => candidate.toLowerCase() === lang.toLowerCase(),
+  );
+  if (!locale) {
+    return english;
+  }
+  return {
+    ...english,
+    ...readLabJson(`i18n/locales/drafts/${locale}.json`),
+    ...readLabJson(`i18n/locales/${locale}.json`),
+  };
+}
 
 /** The message keys used by the guides, read from the guide definitions. */
 export function guideMessageKeys(guideSources, strings) {
@@ -68,9 +102,11 @@ export function wordChoices(wordsSource) {
 }
 
 /** Every clip for a language: fixed messages, then one per student word. */
-export function listClips(strings, keys, words) {
-  // The lab also uses English plural rules for every language (see i18n.ts).
-  const messages = new MessageFormat('en').compile(strings);
+export function listClips(strings, keys, words, lang = 'en') {
+  // Each language's own plural rules, as in the lab (see i18n.ts).
+  const messages = new MessageFormat(lang.split('-')[0].toLowerCase()).compile(
+    strings,
+  );
   const clips = [];
   for (const key of keys) {
     if (!strings[key].includes('{')) {
@@ -151,11 +187,20 @@ async function main() {
       force: {type: 'boolean', default: false},
     },
   });
-  const strings = JSON.parse(
-    options.strings
-      ? readFileSync(options.strings, 'utf8')
-      : readLabFile('i18n/oceans.json'),
-  );
+  const languages =
+    options.lang === 'all' ? ['en', ...BUILT_IN_LOCALES] : [options.lang];
+  if (languages.length > 1 && (options.voice || options.strings)) {
+    throw new Error('--voice and --strings work with one --lang at a time.');
+  }
+  for (const lang of languages) {
+    await generateLanguage(lang, options);
+  }
+}
+
+async function generateLanguage(lang, options) {
+  const strings = options.strings
+    ? JSON.parse(readFileSync(options.strings, 'utf8'))
+    : labStrings(lang);
   const keys = guideMessageKeys(
     ['guidesHoc', 'guidesK5'].map(file =>
       readLabFile(`src/oceans/models/${file}.ts`),
@@ -165,19 +210,23 @@ async function main() {
   const words = wordChoices(
     readLabFile('src/oceans/components/scenes/words/index.tsx'),
   );
-  const clips = listClips(strings, keys, words);
+  const clips = listClips(strings, keys, words, lang);
   const characters = clips.reduce((sum, clip) => sum + clip.text.length, 0);
-  console.log(`${clips.length} clips, ${characters} characters`);
+  console.log(`${lang}: ${clips.length} clips, ${characters} characters`);
 
   if (options['dry-run']) {
     clips.forEach(clip => console.log(`${clip.name}.mp3: ${clip.text}`));
     return;
   }
 
-  const voice = options.voice ?? DEFAULT_VOICES[options.lang];
+  const voice =
+    options.voice ??
+    Object.entries(DEFAULT_VOICES).find(
+      ([candidate]) => candidate.toLowerCase() === lang.toLowerCase(),
+    )?.[1];
   const {AZURE_SPEECH_KEY: key, AZURE_SPEECH_REGION: region} = process.env;
   if (!voice) {
-    throw new Error(`Choose a voice for "${options.lang}" with --voice.`);
+    throw new Error(`Choose a voice for "${lang}" with --voice.`);
   }
   if (!key || !region) {
     throw new Error('Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION first.');
@@ -185,7 +234,7 @@ async function main() {
   const outputDir = path.join(
     LAB_ROOT,
     'src/assets/guide-audio',
-    options.lang.toLowerCase(),
+    lang.toLowerCase(),
   );
   mkdirSync(outputDir, {recursive: true});
 

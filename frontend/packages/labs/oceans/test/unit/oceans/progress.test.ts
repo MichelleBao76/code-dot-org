@@ -98,6 +98,32 @@ it('coalesces animation updates and saves an erased model', () => {
   expect(trainer.getDatasetJSON()).toBe('[]');
 });
 
+it('restores the picked word key so narration finds the word clip', () => {
+  setState({trainer: new SVMTrainer(), word: 'Angry', wordKey: 'angry'});
+  configureProgress('student');
+  saveProgress();
+  resetState();
+  setState({appMode: AppMode.FishLong, trainer: new SVMTrainer()});
+  configureProgress('student');
+  restoreProgress();
+  expect(getState()).toMatchObject({word: 'Angry', wordKey: 'angry'});
+});
+
+it('restores saves made before the word key was kept', () => {
+  setState({trainer: new SVMTrainer(), word: 'Angry'});
+  configureProgress('student');
+  saveProgress();
+  const key = localStorage.key(0)!;
+  const saved = JSON.parse(localStorage.getItem(key)!);
+  delete saved.wordKey;
+  localStorage.setItem(key, JSON.stringify(saved));
+  resetState();
+  setState({appMode: AppMode.FishLong, trainer: new SVMTrainer()});
+  configureProgress('student');
+  restoreProgress();
+  expect(getState()).toMatchObject({word: 'Angry', wordKey: null});
+});
+
 it('isolates student slots and activity modes', () => {
   setState({trainer: new SVMTrainer()});
   configureProgress('one');

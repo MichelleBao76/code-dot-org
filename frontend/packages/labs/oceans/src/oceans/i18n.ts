@@ -97,7 +97,9 @@ let translatedKeys = new Set<string>();
 const initI18n = (i18n: CompiledMessages = {}, language = 'en'): void => {
   const bundled = resolveBundledLocale(language);
   const translated = bundled ? compileLocale(bundled) : {};
-  locale = bundled ?? language;
+  // The language the text is shown in: with no translation for `language`,
+  // that is English, so screen readers and narration use English too.
+  locale = bundled ?? (Object.keys(i18n).length > 0 ? language : 'en');
   translatedKeys = new Set([...Object.keys(translated), ...Object.keys(i18n)]);
   messages = {...compileEnglish(), ...translated, ...i18n};
 };

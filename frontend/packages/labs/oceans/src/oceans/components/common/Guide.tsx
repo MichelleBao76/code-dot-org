@@ -11,20 +11,26 @@ import Button from '@/oceans/components/common/Button';
 import Dialog from '@/oceans/components/common/Dialog';
 import I18n from '@/oceans/i18n';
 import guide from '@/oceans/models/guide';
+import type {GuideEntry} from '@/oceans/models/guideTypes';
 import soundLibrary from '@/oceans/models/soundLibrary';
 import {getState, setState} from '@/oceans/state';
 import {
-  startTextToSpeech,
-  stopTextToSpeech,
-  hasTextToSpeechVoices,
-} from '@/utils/TextToSpeech';
+  findGuideClip,
+  playSynced,
+  type ClipLoader,
+  type SyncedAudio,
+} from '@/utils/guideAudio';
+import {cancel as cancelSpeech, speak} from '@/utils/speech';
 
-export const stopTypingSounds = () => {
-  const state = getState();
-  if (state.guideTypingTimer) {
-    clearInterval(state.guideTypingTimer as ReturnType<typeof setInterval>);
-    setState({guideTypingTimer: undefined}, {skipCallback: true});
-  }
+/**
+ * Whether the browser will let the page speak yet.  Speech, like audio, is
+ * blocked until the user has interacted with the page.
+ */
+const pageHasUserActivation = (gestureSeen: boolean): boolean => {
+  const activation = (
+    navigator as Navigator & {userActivation?: {hasBeenActive: boolean}}
+  ).userActivation;
+  return activation ? activation.hasBeenActive : gestureSeen;
 };
 
 /**
@@ -35,6 +41,28 @@ export const stopTypingSounds = () => {
 const GUIDE_STYLE_CLASS: Record<string, string> = {
   Info: 'ocean-guide--info',
   Center: 'ocean-guide--center',
+};
+
+/**
+ * The enabled lab button under a tap on the guide's dimmed background, if
+ * any.  Taps on the guide's own text box never reach the lab underneath.
+ */
+const findButtonUnderScrim = (event: React.MouseEvent): HTMLElement | null => {
+  const elements = document.elementsFromPoint(event.clientX, event.clientY);
+  if (elements[0]?.closest('.guide-dialog')) {
+    return null;
+  }
+  for (const element of elements) {
+    const button = element.closest<HTMLElement>('.ocean-button');
+    if (
+      button &&
+      !button.closest('.guide-dialog') &&
+      button.getAttribute('aria-disabled') !== 'true'
+    ) {
+      return button;
+    }
+  }
+  return null;
 };
 
 /** Map a `GuideEntry.arrow` value to its modifier class name. */
@@ -49,20 +77,124 @@ const GUIDE_ARROW_CLASS: Record<string, string> = {
 };
 
 class Guide extends React.Component<Record<string, never>> {
-  state = {revealedGuideId: null as string | null};
+  /** Guide whose typing animation was skipped by a tap; its full text shows. */
+  skippedGuideId: string | null = null;
+  /** Guide that speech was last started (or attempted) for. */
+  spokenGuideId: string | null = null;
+  /** Guide whose speech request is active, including while a voice is loading. */
+  speechGuideId: string | null = null;
+  /** Prerecorded narration currently playing, if any. */
+  activeClip: SyncedAudio | null = null;
+  /** Guide whose text is being revealed in step with its audio clip. */
+  syncedGuideId: string | null = null;
+  /** How many characters of the synced guide are showing. */
+  syncedChars = 0;
+  /** Fallback for browsers without navigator.userActivation. */
+  gestureSeen = false;
 
-  revealText = () => {
+  componentDidMount() {
+    this.syncSpeech();
+  }
+
+  componentWillUnmount() {
+    this.stopNarration();
+  }
+
+  /** Stops whichever narration is active, recorded or spoken. */
+  stopNarration() {
+    cancelSpeech();
+    this.activeClip?.stop();
+    this.activeClip = null;
+    this.speechGuideId = null;
+  }
+
+  /** Speak each guide once when it appears; stop when it closes. */
+  syncSpeech() {
     const currentGuide = guide.getCurrentGuide();
-    if (!currentGuide) return;
-    stopTypingSounds();
-    this.setState({revealedGuideId: currentGuide.id});
-    setState({guideShowing: true});
-  };
+    if (this.spokenGuideId && this.spokenGuideId !== currentGuide?.id) {
+      this.stopNarration();
+      this.spokenGuideId = null;
+    }
+    if (currentGuide && pageHasUserActivation(this.gestureSeen)) {
+      this.speakGuide(currentGuide);
+    }
+  }
 
-  onInfoContinue = () => {
-    stopTypingSounds();
-    if (guide.dismissCurrentGuide(true)) stopTextToSpeech();
-  };
+  /** Starts speech for `currentGuide` unless already tried; true if started. */
+  speakGuide(currentGuide: GuideEntry): boolean {
+    if (this.spokenGuideId === currentGuide.id) {
+      return false;
+    }
+    this.spokenGuideId = currentGuide.id;
+    const state = getState();
+    // `?tts=xx` still overrides the language, for testing.
+    const lang = state.textToSpeechLocale || state.locale || 'en';
+    const clip = findGuideClip(currentGuide.id, lang, state.wordKey);
+    if (clip) {
+      this.playClip(currentGuide, clip, lang);
+      return true;
+    }
+    return this.speakWithVoice(currentGuide, lang);
+  }
+
+  /** Plays a guide's clip, revealing its text in step with the voice. */
+  playClip(currentGuide: GuideEntry, loadClip: ClipLoader, lang: string) {
+    const text = currentGuide.textFn(getState());
+    // Text that has already finished typing stays on screen as it is.
+    const syncText = !getState().guideShowing;
+    this.speechGuideId = currentGuide.id;
+    this.syncedGuideId = syncText ? currentGuide.id : null;
+    this.syncedChars = 0;
+    this.activeClip = playSynced(loadClip, {
+      onProgress: fraction => {
+        const chars = Math.floor(fraction * text.length);
+        if (syncText && chars !== this.syncedChars) {
+          this.syncedChars = chars;
+          this.forceUpdate();
+        }
+      },
+      onEnd: () => {
+        this.activeClip = null;
+        this.speechGuideId = null;
+        if (!getState().guideShowing) {
+          this.onTypingDone();
+        }
+      },
+      onFail: () => {
+        // Never leave the box empty: go back to typed text and Web Speech.
+        this.activeClip = null;
+        this.syncedGuideId = null;
+        this.speakWithVoice(currentGuide, lang);
+        this.forceUpdate();
+      },
+    });
+    if (syncText) {
+      this.forceUpdate();
+    }
+  }
+
+  /** Speaks a guide with Web Speech; true if speech started. */
+  speakWithVoice(currentGuide: GuideEntry, lang: string): boolean {
+    const started = speak(currentGuide.textFn(getState()), lang, {
+      onStart: () => {
+        if (this.spokenGuideId === currentGuide.id) {
+          this.speechGuideId = currentGuide.id;
+        }
+      },
+      onEnd: () => {
+        if (this.spokenGuideId === currentGuide.id) {
+          this.speechGuideId = null;
+        }
+      },
+    });
+    this.speechGuideId = started ? currentGuide.id : null;
+    return started;
+  }
+
+  componentDidUpdate() {
+    // Focus moves with the guide: <Dialog> focuses its Continue button.
+    this.syncSpeech();
+  }
 
   onTypingDone() {
     clearInterval(
@@ -71,80 +203,68 @@ class Guide extends React.Component<Record<string, never>> {
     setState({guideShowing: true, guideTypingTimer: undefined});
   }
 
-  onGuideClick = () => {
-    const state = getState();
-    const currentGuide = guide.getCurrentGuide();
-
-    if (!currentGuide) return;
-    if (!state.guideShowing) {
-      this.revealText();
-      return;
-    }
-    if (currentGuide.style === 'Info') return;
-
-    if (this.attemptTextToSpeechTextToSpeech(true)) {
-      // This click started text to speech.
-      setState(
-        {
-          hasTextToSpeechStartedByClick: true,
-          textToSpeechCurrentGuide: currentGuide,
-        },
-        {skipCallback: true},
-      );
-    } else {
-      // Make sure we don't try and dismiss a guide if it's
-      // not modal.
-      if (currentGuide && !currentGuide.noDimBackground) {
-        // This click did not start text to speech, so attempt
-        // to dismiss the guide.
-        const dismissed = guide.dismissCurrentGuide();
-        if (dismissed) {
-          if (state.textToSpeechLocale) {
-            stopTextToSpeech();
-          }
-          soundLibrary.playSound('other');
-        }
-      }
-    }
+  closeGuide = (guideId: string) => {
+    this.stopNarration();
+    guide.dismissGuide(guideId);
   };
 
-  // Called from both the guide click handler and the render method, and
-  // attempts to play text to speech if needed.  Returns true if it believes
-  // it started text to speech.
-  attemptTextToSpeechTextToSpeech = (inClickHandler: boolean): boolean => {
+  onGuideClick = (event?: React.MouseEvent) => {
     const state = getState();
     const currentGuide = guide.getCurrentGuide();
+    this.gestureSeen = true;
 
-    // Do nothing if text to speech is not desired or yet available.
-    if (!state.textToSpeechLocale || !hasTextToSpeechVoices()) {
-      return false;
+    // Make sure we don't try and dismiss a guide if it's not modal.
+    if (!currentGuide || currentGuide.noDimBackground) {
+      return;
     }
 
-    // Do nothing if there is no current guide, or if we've already started
-    // text to speech for the current guide (which might have finished
-    // playing by now).
-    if (!currentGuide || state.textToSpeechCurrentGuide === currentGuide) {
-      return false;
+    // While narration is active (or waiting for a voice), a click stops it
+    // and reveals the complete bubble without advancing to another guide.
+    if (this.speechGuideId === currentGuide.id) {
+      this.stopNarration();
+      this.skippedGuideId = currentGuide.id;
+      if (!state.guideShowing) {
+        this.onTypingDone();
+      }
+      this.forceUpdate();
+      return;
     }
 
-    // In this implementation, we want to start the first play of text to
-    // speech from a click handler, but all subsequent plays when we first
-    // render a new piece of text, rather than from a click handler.
-    // Therefore:
-    // If we are in a click handler, do nothing if we've already started
-    // text to speech from a click handler.
-    // If we are not in a click handler, do nothing if we've never started
-    // from a click handler before.
-    if (inClickHandler === state.hasTextToSpeechStartedByClick) {
-      return false;
+    // A tap on a lab button showing through the dimmed background closes
+    // the guide and presses that button, so one tap is enough to move on.
+    const buttonUnderTap =
+      event && currentGuide.style !== 'Info'
+        ? findButtonUnderScrim(event)
+        : null;
+    if (buttonUnderTap) {
+      this.closeGuide(currentGuide.id);
+      buttonUnderTap.click();
+      return;
     }
 
-    // Make an attempt to play text to speech, and return whether we
-    // believe it has started.
-    return startTextToSpeech(
-      currentGuide.textFn(getState()),
-      state.textToSpeechLocale,
-    );
+    // If speech was waiting for the user's first tap, this tap starts it.
+    if (this.speakGuide(currentGuide)) {
+      return;
+    }
+
+    // While the text is still typing, a tap shows all of it at once.
+    if (!state.guideShowing) {
+      this.skippedGuideId = currentGuide.id;
+      this.onTypingDone();
+      // Redraw here too: the skip lives on this component, not in lab state.
+      this.forceUpdate();
+      return;
+    }
+
+    // "Did You Know" boxes close only from their own Continue button.
+    if (currentGuide.style === 'Info') {
+      return;
+    }
+
+    if (guide.dismissCurrentGuide()) {
+      this.stopNarration();
+      soundLibrary.playSound('other');
+    }
   };
 
   render() {
@@ -159,24 +279,6 @@ class Guide extends React.Component<Record<string, never>> {
       } else if (currentGuide.style === 'Info') {
         bgClassName = 'ocean-guide__bg ocean-guide__bg--info';
       }
-    }
-
-    // Start playing the typing sounds.
-    if (
-      !state.textToSpeechLocale &&
-      !state.guideShowing &&
-      !state.guideTypingTimer &&
-      currentGuide
-    ) {
-      const guideTypingTimer = setInterval(() => {
-        soundLibrary.playSound('no', 0.5);
-      }, 1000 / 10);
-      setState({guideTypingTimer}, {skipCallback: true});
-    }
-
-    if (this.attemptTextToSpeechTextToSpeech(false)) {
-      // This call started text to speech.
-      setState({textToSpeechCurrentGuide: currentGuide}, {skipCallback: true});
     }
 
     const renderClickToContinueReminder =
@@ -204,6 +306,10 @@ class Guide extends React.Component<Record<string, never>> {
     // literals from guidesHoc / guidesK5; pass through verbatim.
     const imageStyle = currentGuide?.imageStyle;
 
+    const typingSkipped =
+      !!currentGuide && this.skippedGuideId === currentGuide.id;
+    const textSynced = !!currentGuide && this.syncedGuideId === currentGuide.id;
+
     return (
       <div>
         {currentGuide && currentGuide.image && (
@@ -219,9 +325,7 @@ class Guide extends React.Component<Record<string, never>> {
             <div
               key={currentGuide.id}
               className={bgClassName}
-              onClick={
-                currentGuide.style === 'Info' ? undefined : this.onGuideClick
-              }
+              onClick={this.onGuideClick}
               id="uitest-dismiss-guide"
             >
               <Dialog
@@ -241,7 +345,7 @@ class Guide extends React.Component<Record<string, never>> {
                 className={`guide-dialog ${guideClassName}`}
                 onClick={event => {
                   event.stopPropagation();
-                  this.onGuideClick();
+                  this.onGuideClick(event);
                 }}
               >
                 <div>
@@ -252,20 +356,27 @@ class Guide extends React.Component<Record<string, never>> {
                   )}
 
                   {/* Visible Typist animation for sighted users */}
-                  <div className="ocean-guide__typing-text" aria-hidden="true">
-                    {this.state.revealedGuideId === currentGuide.id ? (
-                      currentGuide.textFn(getState())
-                    ) : (
-                      <Typist
-                        avgTypingDelay={20}
-                        stdTypingDelay={5}
-                        cursor={{show: false}}
-                        onTypingDone={this.onTypingDone}
-                      >
-                        {currentGuide.textFn(getState())}
-                      </Typist>
-                    )}
-                  </div>
+                  {!typingSkipped && (
+                    <div
+                      className="ocean-guide__typing-text"
+                      aria-hidden="true"
+                    >
+                      {textSynced ? (
+                        currentGuide
+                          .textFn(getState())
+                          .slice(0, this.syncedChars)
+                      ) : (
+                        <Typist
+                          avgTypingDelay={20}
+                          stdTypingDelay={5}
+                          cursor={{show: false}}
+                          onTypingDone={this.onTypingDone}
+                        >
+                          {currentGuide.textFn(getState())}
+                        </Typist>
+                      )}
+                    </div>
+                  )}
 
                   <div
                     className={
@@ -280,7 +391,11 @@ class Guide extends React.Component<Record<string, never>> {
                       aria-live={
                         currentGuide.noDimBackground ? 'polite' : undefined
                       }
-                      className="ocean-guide__final-text"
+                      className={
+                        typingSkipped
+                          ? 'ocean-guide__final-text ocean-guide__final-text--shown'
+                          : 'ocean-guide__final-text'
+                      }
                     >
                       {currentGuide.textFn(getState())}
                     </div>
@@ -299,6 +414,8 @@ class Guide extends React.Component<Record<string, never>> {
                       />
                     </div>
                   )}
+                  {/* A real button, so keyboard and screen reader users can
+                      move on (taps anywhere on the dimmed screen also do). */}
                   {!currentGuide.noDimBackground &&
                     currentGuide.style !== 'Info' && (
                       <Button
@@ -306,7 +423,10 @@ class Guide extends React.Component<Record<string, never>> {
                         aria-describedby="ocean-guide-text"
                         className="ocean-guide__continue-button"
                         dismissGuide={false}
-                        onClick={this.onInfoContinue}
+                        onClick={event => {
+                          event.stopPropagation();
+                          this.closeGuide(currentGuide.id);
+                        }}
                       >
                         {I18n.t('continue')}
                       </Button>
@@ -317,7 +437,11 @@ class Guide extends React.Component<Record<string, never>> {
                       aria-describedby="ocean-guide-text"
                       className="ocean-guide__info-button"
                       dismissGuide={false}
-                      onClick={this.onInfoContinue}
+                      onClick={event => {
+                        // Keep the tap from also reaching the background.
+                        event.stopPropagation();
+                        this.closeGuide(currentGuide.id);
+                      }}
                     >
                       {I18n.t('continue')}
                     </Button>

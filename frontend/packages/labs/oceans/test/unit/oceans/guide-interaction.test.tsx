@@ -15,6 +15,7 @@ vi.mock('@/oceans/models/guide', () => ({
   default: {
     getCurrentGuide: vi.fn(),
     dismissCurrentGuide: vi.fn(),
+    dismissGuide: vi.fn(),
   },
 }));
 vi.mock('@/oceans/models/soundLibrary', () => ({
@@ -66,9 +67,10 @@ describe('guide interactions', () => {
     fireEvent.click(container.querySelector('.guide-dialog')!);
     expect(getState().guideShowing).toBe(true);
     expect(
-      container.querySelector('.ocean-guide__typing-text')!.textContent,
+      container.querySelector('.ocean-guide__final-text--shown')!.textContent,
     ).toBe('Full explanation');
     expect(guide.dismissCurrentGuide).not.toHaveBeenCalled();
+    expect(guide.dismissGuide).not.toHaveBeenCalled();
   });
 
   it('keeps information open when its background or finished text is tapped', () => {
@@ -83,7 +85,7 @@ describe('guide interactions', () => {
     const {container} = render(<Guide />);
     const button = container.querySelector('button')!;
     fireEvent.click(button);
-    expect(guide.dismissCurrentGuide).toHaveBeenCalledExactlyOnceWith(true);
+    expect(guide.dismissGuide).toHaveBeenCalledExactlyOnceWith('info');
   });
 
   it('does not send a button click to its parent overlay', () => {

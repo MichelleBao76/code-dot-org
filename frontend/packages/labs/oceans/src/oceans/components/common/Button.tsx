@@ -19,6 +19,10 @@ interface ButtonProps
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => boolean | void;
   sound?: string;
   dismissGuide?: boolean;
+  /**
+   * Kept for callers written before every disabled button kept its focus;
+   * it no longer changes anything.
+   */
   preserveFocusWhenDisabled?: boolean;
 }
 
@@ -35,6 +39,8 @@ class Button extends React.Component<ButtonProps> {
       return;
     }
     if (this.props.dismissGuide !== false) {
+      // A press closes the current guide even while its text is still
+      // typing or being read aloud; otherwise it would block later guides.
       guide.dismissCurrentGuide(true);
     }
     const clickReturnValue = this.props.onClick && this.props.onClick(event);
@@ -55,12 +61,11 @@ class Button extends React.Component<ButtonProps> {
         id={this.props.id}
         className={className}
         style={this.props.style}
+        // aria-disabled rather than `disabled`: a natively disabled button
+        // drops keyboard focus, so a keyboard user would have to tab back
+        // after every answer.
+        aria-disabled={this.props.disabled || undefined}
         onClick={this.onClick}
-        disabled={this.props.disabled && !this.props.preserveFocusWhenDisabled}
-        aria-disabled={
-          (this.props.disabled && this.props.preserveFocusWhenDisabled) ||
-          undefined
-        }
         aria-label={this.props['aria-label']}
         aria-describedby={this.props['aria-describedby']}
         aria-pressed={this.props['aria-pressed']}

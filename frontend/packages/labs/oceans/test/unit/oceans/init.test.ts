@@ -11,12 +11,17 @@ vi.mock('@/oceans/constants', () => ({
   Modes: {Loading: 0},
   OCEANS_UI_CONTAINER_ID: 'container-react',
 }));
-vi.mock('@/oceans/i18n', () => ({default: {initI18n: vi.fn()}}));
+vi.mock('@/oceans/i18n', () => ({
+  // The language the lab's text ended up in (built-in or supplied).
+  default: {initI18n: vi.fn(), getLocale: () => 'fr'},
+}));
 vi.mock('@/oceans/modeHelpers', () => ({default: {toMode: vi.fn()}}));
 vi.mock('@/oceans/models/soundLibrary', () => ({
   default: {injectSoundAPIs: vi.fn(), loadSounds: vi.fn()},
 }));
 vi.mock('@/oceans/ui', () => ({default: () => null}));
+const {cancelSpeech} = vi.hoisted(() => ({cancelSpeech: vi.fn()}));
+vi.mock('@/utils/speech', () => ({cancel: cancelSpeech}));
 
 beforeEach(() => {
   resetState();
@@ -54,5 +59,27 @@ describe('stopUIRerender', () => {
 
     expect(clearSpy).toHaveBeenCalledWith(timerId);
     expect(getState().guideTypingTimer).toBeUndefined();
+  });
+});
+
+describe('initAll speech cleanup', () => {
+  it('cancels speech when initializing a new activity or locale', async () => {
+    const {initAll} = await import('@/oceans/init');
+    cancelSpeech.mockClear();
+    const canvas = document.createElement('canvas');
+    const backgroundCanvas = document.createElement('canvas');
+
+    initAll({
+      canvas,
+      backgroundCanvas,
+      appMode: 'fishvtrash',
+      locale: 'fr',
+      textToSpeechLocale: 'fr',
+      playSound: vi.fn(),
+      registerSound: vi.fn(),
+    });
+
+    expect(cancelSpeech).toHaveBeenCalled();
+    expect(getState().locale).toBe('fr');
   });
 });

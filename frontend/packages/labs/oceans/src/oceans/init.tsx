@@ -1,5 +1,7 @@
 import {createRoot, type Root} from 'react-dom/client';
 
+import {cancel as cancelSpeech} from '../utils/speech';
+
 import constants, {Modes, OCEANS_UI_CONTAINER_ID} from './constants';
 import I18n from './i18n';
 import modeHelpers from './modeHelpers';
@@ -28,6 +30,10 @@ export interface InitAllOptions {
   offlineActivities?: string[];
   guides?: string;
   textToSpeechLocale?: string;
+  /**
+   * BCP-47 language for the lab's text: a built-in language, or the language
+   * of `i18n`. Defaults to the page's language. Guides are spoken in it.
+   */
   locale?: string;
   progressKey?: string;
   playSound: (id: string, options?: {volume?: number}) => void;
@@ -53,6 +59,9 @@ let uiContainer: HTMLElement | null = null;
 export const initAll = function (options: InitAllOptions): void {
   const {canvas, backgroundCanvas} = options;
 
+  // A new activity or locale invalidates any utterance from the old state.
+  cancelSpeech();
+
   canvas.width = backgroundCanvas.width = constants.canvasWidth;
   canvas.height = backgroundCanvas.height = constants.canvasHeight;
 
@@ -72,6 +81,9 @@ export const initAll = function (options: InitAllOptions): void {
   setInitialState({
     currentMode: Modes.Loading,
     ...options,
+    // The language the text is actually shown in, which guides are spoken
+    // in: English when neither a built-in nor a supplied translation exists.
+    locale: I18n.getLocale(),
   });
 
   configureProgress(options.progressKey, I18n.getLocale());
@@ -93,6 +105,7 @@ export const initAll = function (options: InitAllOptions): void {
 };
 
 export const stopUIRerender = (): void => {
+  cancelSpeech();
   stopProgress();
   window.removeEventListener('pagehide', saveProgress);
   document.removeEventListener('visibilitychange', saveWhenHidden);

@@ -77,7 +77,6 @@ class Train extends React.Component<Record<string, never>, TrainState> {
             className="ocean-train__button-no"
             aria-describedby="ocean-scene-description"
             disabled={state.isRunning}
-            preserveFocusWhenDisabled
             onClick={() => {
               this.setState({headOpen: true});
               return train.onClassifyFish(false);
@@ -92,7 +91,6 @@ class Train extends React.Component<Record<string, never>, TrainState> {
             className="ocean-train__button-yes"
             aria-describedby="ocean-scene-description"
             disabled={state.isRunning}
-            preserveFocusWhenDisabled
             onClick={() => {
               this.setState({headOpen: true});
               return train.onClassifyFish(true);

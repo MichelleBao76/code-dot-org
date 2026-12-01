@@ -59,6 +59,8 @@ it('resumes suspended audio when a button requests a sound', () => {
     {
       audioContext: {state: 'suspended', resume},
       soundsById: {yes: {play}},
+      // Unlocked by an earlier tap, then suspended by the system.
+      isAudioUnlocked: () => true,
     },
     'yes',
     {volume: 1},

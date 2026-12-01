@@ -20,14 +20,18 @@ export interface OceansLabProps {
   appMode?: AppModeValue;
   /** Device-local save slot; supply a student-specific key on shared devices. */
   progressKey?: string;
-  /** Language of the supplied messages (BCP-47). */
-  locale?: string;
   /** Localized messages, including accessibility descriptions. */
   i18n?: Record<string, (options?: Record<string, unknown>) => string>;
   /** Guide key for the on-screen guide sequence (e.g. 'K5'). */
   guides?: string;
-  /** BCP-47 locale for text-to-speech (e.g. 'en'). */
+  /** BCP-47 locale that overrides the language guides are spoken in. */
   textToSpeechLocale?: string;
+  /**
+   * BCP-47 language of the text the lab shows (e.g. 'es-MX'). Spanish, Hindi,
+   * Marathi, and Turkish are built in; `i18n` can supply any other. Guides
+   * are spoken in it. Defaults to English.
+   */
+  locale?: string;
   /** Called when the user advances past the current activity. */
   onContinue?: () => void;
   /**
@@ -48,9 +52,9 @@ export default function OceansLab({
   guides,
   progressKey = 'oceans-local',
   textToSpeechLocale,
+  locale,
   onContinue,
   offlineActivities,
-  locale,
   i18n,
 }: OceansLabProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);

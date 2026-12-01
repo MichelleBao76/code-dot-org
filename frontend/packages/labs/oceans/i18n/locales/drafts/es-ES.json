@@ -125,5 +125,7 @@
   "reconnectedNotice": "Se ha recuperado la conexión. Puedes seguir trabajando. Tu entrenamiento se queda en este dispositivo; no se sube.",
   "progressUnavailable": "No se pudo guardar ni recuperar el progreso en este dispositivo. Mantén esta página abierta para no perder tu trabajo actual.",
   "progressRestored": "Se recuperó el entrenamiento guardado en este dispositivo. Sigue entrenando o vuelve a ejecutar tu modelo.",
-  "progressSaved": "Entrenamiento guardado en este dispositivo. En dispositivos compartidos, borra tu entrenamiento antes de irte."
+  "progressSaved": "Entrenamiento guardado en este dispositivo. En dispositivos compartidos, borra tu entrenamiento antes de irte.",
+  "readAloudOn": "Lectura en voz alta: activada",
+  "readAloudOff": "Lectura en voz alta: desactivada"
 }

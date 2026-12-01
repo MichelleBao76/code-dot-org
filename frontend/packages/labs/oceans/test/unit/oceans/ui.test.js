@@ -23,5 +23,10 @@ describe('UI', () => {
     const {container} = render(React.createElement(UI));
     // The loading component renders an img with alt="Loading".
     expect(container.querySelector('img[alt="Loading"]')).not.toBeNull();
+    expect(
+      container
+        .querySelector('button[aria-pressed="true"]')
+        ?.getAttribute('aria-label'),
+    ).toBe('Read aloud: On');
   });
 });

@@ -126,5 +126,7 @@
   "reconnectedNotice": "Bağlantı yeniden kuruldu. Çalışmaya devam edebilirsiniz. Eğitiminiz bu cihazda kalır; yüklenmez.",
   "progressUnavailable": "İlerleme bu cihaza kaydedilemedi ya da geri yüklenemedi. Mevcut çalışmanızı kaybetmemek için bu sayfayı açık tutun.",
   "progressRestored": "Bu cihazda kayıtlı eğitim geri yüklendi. Eğitime devam edin ya da modelinizi yeniden çalıştırın.",
-  "progressSaved": "Eğitim bu cihaza kaydedildi. Ortak kullanılan cihazlarda, ayrılmadan önce eğitiminizi silin."
+  "progressSaved": "Eğitim bu cihaza kaydedildi. Ortak kullanılan cihazlarda, ayrılmadan önce eğitiminizi silin.",
+  "readAloudOn": "Sesli okuma: Açık",
+  "readAloudOff": "Sesli okuma: Kapalı"
 }

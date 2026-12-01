@@ -1,6 +1,6 @@
-import {Typography} from '@mui/material';
+import {Alert, Snackbar, Typography} from '@mui/material';
 import {createFileRoute, notFound, useRouter} from '@tanstack/react-router';
-import {useCallback} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 
 import {
   DashboardApiClient,
@@ -9,6 +9,11 @@ import {
 } from '@code-dot-org/core/api';
 import {Lab} from '@code-dot-org/lab/host';
 
+import {currentMilestoneContext} from '@/modules/labs/progress/milestoneSync';
+import {
+  reportOrQueueMilestone,
+  type ReportOutcome,
+} from '@/modules/labs/progress/pendingMilestones';
 import FullHeightLabFrame from '@/modules/labs/router/FullHeightLabFrame';
 import {getLabEntrypointByAppName} from '@/modules/labs/router/getLabEntrypointByAppName';
 import LevelNavigation from '@/modules/labs/router/LevelNavigation';
@@ -60,7 +65,11 @@ export const Route = createFileRoute(
       await registerCourseFixtures();
     }
 
+    // gcTime: keep the course data for the whole visit. It is small, and the
+    // next level in the lesson reuses it, so Continue still works if the
+    // connection drops while a student spends a long time on one level.
     const structure = await queryClient.ensureQueryData({
+      gcTime: Infinity,
       queryKey: coursesKeys.structure(courseName, unitPosition),
       queryFn: () =>
         DashboardApiClient.courses.getScriptStructure({
@@ -78,6 +87,7 @@ export const Route = createFileRoute(
 
     // Keyed by lesson so every level in the lesson shares one cached fetch.
     const levelPropertiesMap = await queryClient.ensureQueryData({
+      gcTime: Infinity,
       queryKey: levelsKeys.properties(
         undefined,
         undefined,
@@ -145,26 +155,36 @@ function CourseLevelRoute() {
   const {resolved, LabEntrypoint} = Route.useLoaderData();
   const router = useRouter();
 
+  // Set when Continue is held because the next page needs the internet.
+  const [offlineHold, setOfflineHold] = useState<ReportOutcome | null>(null);
+  useEffect(() => {
+    if (!offlineHold) return;
+    const clear = () => setOfflineHold(null);
+    window.addEventListener('online', clear);
+    return () => window.removeEventListener('online', clear);
+  }, [offlineHold]);
+
   const onContinue = useCallback(async () => {
-    try {
-      await DashboardApiClient.activities.reportMilestone({
-        // `userId` is a required positional segment of the milestone route that
-        // the controller never reads — identity comes from `current_user`
-        // (session). Pass 0 so the real id is never exposed in a network
-        // intercept. Dropping the segment from the route is a follow-up.
-        userId: 0,
+    // Never rejects: offline, the report is saved on this device and sent on
+    // reconnect, so a failed report never strands the student.
+    const outcome = await reportOrQueueMilestone(
+      {
         scriptLevelId: resolved.scriptLevelId,
         levelId: resolved.levelId,
         result: true,
-      });
-    } catch {
-      // Progress is best-effort: a failed report must not strand the user, so
-      // fall through to navigation regardless.
-    }
+      },
+      currentMilestoneContext(),
+    );
 
     const dest = nextDestination(resolved);
     if ('to' in dest) {
+      // The next level in the lesson uses data already loaded for this one,
+      // so it opens offline too.
       router.navigate({to: dest.to});
+    } else if (navigator.onLine === false) {
+      // A full page load offline would show the browser's offline page and
+      // leave the lesson. Stay here and say why.
+      setOfflineHold(outcome);
     } else {
       window.location.href = dest.href;
     }
@@ -189,6 +209,22 @@ function CourseLevelRoute() {
           </Typography>
         )}
       </Lab>
+      <Snackbar
+        open={offlineHold !== null}
+        anchorOrigin={{vertical: 'bottom', horizontal: 'center'}}
+      >
+        <Alert
+          severity="info"
+          role="status"
+          onClose={() => setOfflineHold(null)}
+        >
+          {offlineHold === 'failed'
+            ? 'You are offline, and your progress could not be saved. ' +
+              'Connect to the internet and try again.'
+            : 'You are offline. Your progress is saved and will be sent ' +
+              'when you reconnect. Connect to the internet to go on.'}
+        </Alert>
+      </Snackbar>
     </FullHeightLabFrame>
   );
 }

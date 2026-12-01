@@ -94,11 +94,27 @@ export const loadAllFishPartImages = (): Promise<void> => {
   });
 };
 
-/** Initialize the mobilenet model used for logit generation. */
+let mobilenetLoad: Promise<void> | undefined;
+
+/**
+ * Initialize the mobilenet model used for logit generation.
+ *
+ * Loads once per page: every later activity reuses the model in memory. Each
+ * course level starts the lab again, so without this the next level would
+ * download the model again and stay on the loading screen offline. A failed
+ * load is forgotten so the next activity can try again.
+ */
 export const initMobilenet = (): Promise<void> => {
-  return mobilenetModule.load({version: 1, modelUrl: modelUrl}).then(res => {
-    mobilenet = res;
-  });
+  mobilenetLoad ??= mobilenetModule.load({version: 1, modelUrl: modelUrl}).then(
+    res => {
+      mobilenet = res;
+    },
+    (error: unknown) => {
+      mobilenetLoad = undefined;
+      throw error;
+    },
+  );
+  return mobilenetLoad;
 };
 
 /** Load all trash asset images and store them in the trashImages registry. */

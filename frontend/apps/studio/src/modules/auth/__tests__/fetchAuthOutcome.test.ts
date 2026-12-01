@@ -4,7 +4,10 @@ import {ZodError} from 'zod';
 import {DashboardApiClient} from '@code-dot-org/core/api';
 import {logger} from '@code-dot-org/core/plugins/observability';
 
-import {fetchAuthOutcome} from '../fetchAuthOutcome';
+import {
+  fetchAuthOutcome,
+  resetLastConfirmedAuthOutcome,
+} from '../fetchAuthOutcome';
 
 vi.mock('@code-dot-org/core/api', () => ({
   DashboardApiClient: {
@@ -60,6 +63,7 @@ describe('fetchAuthOutcome', () => {
   beforeEach(() => {
     getCurrent.mockReset();
     loggerError.mockReset();
+    resetLastConfirmedAuthOutcome();
   });
 
   it('returns signed-in when the session is active', async () => {
@@ -109,6 +113,44 @@ describe('fetchAuthOutcome', () => {
     if (result.status === 'error') {
       expect(result.observabilityEventId).toBe('evt-123');
     }
+  });
+
+  describe('after losing the connection', () => {
+    it('keeps the signed-in user so already-loaded levels still open', async () => {
+      getCurrent.mockResolvedValueOnce(SIGNED_IN_RESPONSE);
+      await fetchAuthOutcome();
+      getCurrent.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      const result = await fetchAuthOutcome();
+      expect(result.status).toBe('signed-in');
+      expect(loggerError).not.toHaveBeenCalled();
+    });
+
+    it('keeps a signed-out visitor signed out', async () => {
+      getCurrent.mockResolvedValueOnce({is_signed_in: false});
+      await fetchAuthOutcome();
+      getCurrent.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      expect(await fetchAuthOutcome()).toEqual({status: 'signed-out'});
+    });
+
+    it('still reports server errors, which are not a lost connection', async () => {
+      getCurrent.mockResolvedValueOnce(SIGNED_IN_RESPONSE);
+      await fetchAuthOutcome();
+      getCurrent.mockRejectedValueOnce(
+        Object.assign(new Error(), {
+          response: new Response(null, {status: 401}),
+        }),
+      );
+      expect((await fetchAuthOutcome()).status).toBe('error');
+    });
+
+    it('uses the newest answer once the server replies again', async () => {
+      getCurrent.mockResolvedValueOnce(SIGNED_IN_RESPONSE);
+      await fetchAuthOutcome();
+      getCurrent.mockResolvedValueOnce({is_signed_in: false});
+      await fetchAuthOutcome();
+      getCurrent.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      expect(await fetchAuthOutcome()).toEqual({status: 'signed-out'});
+    });
   });
 
   it('logs a terminal failure message on every error', async () => {

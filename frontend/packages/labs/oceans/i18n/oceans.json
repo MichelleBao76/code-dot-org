@@ -227,7 +227,7 @@
   "offlineStageSorting": "watching it sort",
   "offlineStageResults": "exploring the results",
   "offlineStageNewWord": "choosing a new word",
-  "reconnectedNotice": "Connection detected again. You can keep working. Progress stays on this device; it is not uploaded.",
+  "reconnectedNotice": "Connection detected again. You can keep working. Your training stays on this device; it is not uploaded.",
   "progressUnavailable": "Progress could not be saved or restored on this device. Keep this page open to avoid losing your current work.",
   "progressRestored": "Saved training restored on this device. Continue training or run your model again.",
   "progressSaved": "Training saved on this device. On shared devices, erase your training before leaving."

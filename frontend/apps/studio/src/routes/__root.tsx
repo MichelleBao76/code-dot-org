@@ -20,7 +20,7 @@ import {
   useRouter,
 } from '@tanstack/react-router';
 import {TanStackRouterDevtools} from '@tanstack/react-router-devtools';
-import {useCallback} from 'react';
+import {useCallback, useEffect} from 'react';
 
 import {
   getMuiThemeForBrand,
@@ -38,6 +38,8 @@ import {
 } from '@/modules/auth';
 import Bootstrap from '@/modules/bootstrap';
 import {AuthErrorPage} from '@/modules/errors';
+import {currentMilestoneContext} from '@/modules/labs/progress/milestoneSync';
+import {startPendingMilestoneSync} from '@/modules/labs/progress/pendingMilestones';
 import {queryClient} from '@/modules/queryClient';
 
 import {shouldHideFooter} from './shouldHideFooter';
@@ -82,6 +84,15 @@ function RootContent() {
   const router = useRouter();
   const onRetry = useCallback(() => router.invalidate(), [router]);
   const hideFooter = shouldHideFooter(useMatches());
+
+  // Send level completions saved while offline: now, and on every reconnect.
+  // Restarts when the account changes so each user's reports go only to them.
+  const accountKey =
+    auth.status === 'signed-in' ? `user:${auth.id}` : auth.status;
+  useEffect(() => {
+    if (accountKey === 'error') return;
+    return startPendingMilestoneSync(currentMilestoneContext);
+  }, [accountKey]);
 
   return (
     <>

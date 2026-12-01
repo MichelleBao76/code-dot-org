@@ -49,6 +49,15 @@ model loads during the loading screen: training the AI, watching it sort, explor
 the results, and choosing a new word in the long word activity (the demo lists only
 sorting). It then says that moving on to the next lesson needs internet.
 
+In the course site, finishing a level offline no longer loses it. The completion
+report is saved on the device (per account, so it never reaches another student's
+account on a shared device) and sent when the browser reconnects or the site next
+opens. Continue still opens the next level in the same lesson offline: the course
+data and the image model stay in memory for the visit, and the sign-in check reuses
+the last answer from the server when no connection is available. On the last level,
+where Continue would load a new page, the site stays put and says the student is
+offline and their progress will be sent.
+
 The host can list other activities it has downloaded through the `offlineActivities`
 prop (for example, lesson titles). Those appear as "Also downloaded for offline use",
 and the last line changes to "other lessons that are not downloaded". Updating the

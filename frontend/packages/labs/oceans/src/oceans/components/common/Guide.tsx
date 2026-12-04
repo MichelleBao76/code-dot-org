@@ -80,12 +80,14 @@ class Guide extends React.Component<Record<string, never>> {
   /** Guide whose typing animation was skipped by a tap; its full text shows. */
   skippedGuideId: string | null = null;
   canContinueAt = 0;
+  componentDidMount() {
+    this.lastTypingGuideId = guide.getCurrentGuide()?.id ?? null;
+  }
 
   componentDidUpdate() {
     // Focus the dialog only when the guide changes, not on every re-render
     const currentGuide = guide.getCurrentGuide();
     const currentGuideId = currentGuide ? currentGuide.id : null;
-
 
     // Reset the skip state and delay when a new dialogue appears.
     if (currentGuideId !== this.lastTypingGuideId) {
@@ -109,14 +111,14 @@ class Guide extends React.Component<Record<string, never>> {
     }
   }
   onTypingDone = () => {
-  // Start the 500ms pause after typing finishes
-  this.canContinueAt = Date.now() + GUIDE_CONTINUE_DELAY_MS;
+    // Start the 500ms pause after typing finishes
+    this.canContinueAt = Date.now() + GUIDE_CONTINUE_DELAY_MS;
 
-  clearInterval(
-    getState().guideTypingTimer as ReturnType<typeof setInterval>,
-  );
+    clearInterval(
+      getState().guideTypingTimer as ReturnType<typeof setInterval>,
+    );
 
-  setState({guideShowing: true, guideTypingTimer: undefined});
+    setState({guideShowing: true, guideTypingTimer: undefined});
   };
 
   onGuideKeyDown = (e: React.KeyboardEvent) => {
@@ -155,6 +157,7 @@ class Guide extends React.Component<Record<string, never>> {
 
     // FIRST CLICK: Reveal the entire text immediately.
     if (!state.guideShowing) {
+      this.lastTypingGuideId = currentGuide.id;
       this.skippedGuideId = currentGuide.id;
       this.onTypingDone();
       return;
@@ -336,10 +339,15 @@ class Guide extends React.Component<Record<string, never>> {
                       aria-hidden="true"
                     >
                       <Typist
+                        key={currentGuide.id}
                         avgTypingDelay={35}
                         stdTypingDelay={15}
                         cursor={{show: false}}
-                        onTypingDone={this.onTypingDone}
+                        onTypingDone={() => {
+                          if (guide.getCurrentGuide()?.id === currentGuide.id) {
+                            this.onTypingDone();
+                          }
+                        }}
                       >
                         {currentGuide.textFn(getState())}
                       </Typist>
@@ -384,6 +392,7 @@ class Guide extends React.Component<Record<string, never>> {
                   {currentGuide.style === 'Info' && (
                     <Button
                       className="ocean-guide__info-button"
+                      dismissGuideOnClick={false}
                       onClick={event => {
                         event.stopPropagation();
 

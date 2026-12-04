@@ -11,6 +11,7 @@ interface ButtonProps
   > {
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => boolean | void;
   sound?: string;
+  dismissGuideOnClick?: boolean;
 }
 
 /**
@@ -23,13 +24,15 @@ class Button extends React.Component<ButtonProps> {
     if (this.props.disabled) {
       return;
     }
-    const currentGuide = guide.getCurrentGuide();
-    if (currentGuide?.noDimBackground) {
-      // Guides that point at a button close when it's pressed, even if their
-      // text is still typing; otherwise they stay up and block later guides.
-      guide.dismissGuide(currentGuide.id);
-    } else {
-      guide.dismissCurrentGuide();
+    if (this.props.dismissGuideOnClick !== false) {
+      const currentGuide = guide.getCurrentGuide();
+      if (currentGuide?.noDimBackground) {
+        // Guides that point at a button close when it's pressed, even if their
+        // text is still typing; otherwise they stay up and block later guides.
+        guide.dismissGuide(currentGuide.id);
+      } else {
+        guide.dismissCurrentGuide();
+      }
     }
     const clickReturnValue = this.props.onClick && this.props.onClick(event);
 

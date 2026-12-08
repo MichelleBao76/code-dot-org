@@ -14,16 +14,20 @@ import I18n from '../../../src/oceans/i18n';
 import guidesHoc from '../../../src/oceans/models/guidesHoc';
 import {
   FishOceanObject,
-  loadAllSeaCreatureImages,
+  loadAllTrashImages,
   loadAllYesItemImages,
-  SeaCreatureOceanObject,
   ThemedYesOceanObject,
   themeHasYesImages,
+  TrashOceanObject,
 } from '../../../src/oceans/OceanObject';
 import {resetState, setState} from '../../../src/oceans/state';
-import {resolveTheme} from '../../../src/themes/registry';
+import {THEME_IMAGES} from '../../../src/themes/images';
+import {resolveTheme, THEMES} from '../../../src/themes/registry';
+import {THEME_TEXT} from '../../../src/themes/text';
 import {initFishData} from '../../../src/utils/fishData';
 import {generateOcean} from '../../../src/utils/generateOcean';
+
+const THEMED = ['weeds', 'recycling', 'wheat'] as const;
 
 const useTheme = (id: string) => {
   resetState();
@@ -38,105 +42,110 @@ beforeEach(() => {
   initFishData();
 });
 
-describe('theme images', () => {
-  it('gives Forests birds as yes items and keeps Oceans and Rivers on fish', () => {
-    expect(resolveTheme('forests').images.yesItems).toHaveLength(5);
-    expect(resolveTheme('rivers').images.yesItems).toEqual([]);
-    expect(resolveTheme('oceans').images.yesItems).toEqual([]);
-  });
-
-  it('generates birds instead of fish for Forests', () => {
-    useTheme('forests');
-    expect(themeHasYesImages()).toBe(true);
-    const ocean = generateOcean(10, 0, true, false, false);
-    expect(ocean.every(item => item instanceof ThemedYesOceanObject)).toBe(
-      true,
-    );
-  });
-
-  it('still generates fish for Oceans and Rivers', () => {
-    for (const id of ['oceans', 'rivers']) {
-      useTheme(id);
-      expect(themeHasYesImages()).toBe(false);
-      const ocean = generateOcean(10, 0, true, false, false);
-      expect(ocean.every(item => item instanceof FishOceanObject)).toBe(true);
+describe('theme dictionary', () => {
+  it('has images and text for every themed ID', () => {
+    for (const id of THEMED) {
+      expect(THEMES[id].id).toBe(id);
+      expect(THEME_IMAGES[id].images?.yesItems?.length).toBeGreaterThan(0);
+      expect(THEME_IMAGES[id].images?.noItems?.length).toBeGreaterThan(0);
+      expect(THEME_TEXT[id].isThisAFish).toMatch(/\?$/);
     }
   });
 
+  it('resolves the selected ID to its images', () => {
+    for (const id of THEMED) {
+      expect(resolveTheme(id).images.yesItems).toEqual(
+        THEME_IMAGES[id].images?.yesItems,
+      );
+    }
+    expect(resolveTheme('oceans').images.yesItems).toEqual([]);
+  });
+});
+
+describe('theme images in the game', () => {
+  it('replaces fish with the theme yes images', () => {
+    for (const id of THEMED) {
+      useTheme(id);
+      expect(themeHasYesImages()).toBe(true);
+      const ocean = generateOcean(10, 0, true, false, false);
+      expect(ocean.every(item => item instanceof ThemedYesOceanObject)).toBe(
+        true,
+      );
+    }
+  });
+
+  it('still generates fish for Oceans', () => {
+    useTheme('oceans');
+    expect(themeHasYesImages()).toBe(false);
+    const ocean = generateOcean(10, 0, true, false, false);
+    expect(ocean.every(item => item instanceof FishOceanObject)).toBe(true);
+  });
+
   it('gives each themed item its alt text', async () => {
-    useTheme('forests');
+    useTheme('wheat');
     await loadAllYesItemImages();
-    const bird = new ThemedYesOceanObject(1);
-    bird.randomize();
-    expect(bird.image).toBeDefined();
-    expect(bird.altText).toMatch(/^An? .+\.$/);
+    const item = new ThemedYesOceanObject(1);
+    item.randomize();
+    expect(item.image).toBeDefined();
+    expect(item.altText).toMatch(/wheat/i);
   });
 
-  it('loads the theme belongs-here set in place of sea creatures', async () => {
-    useTheme('rivers');
-    await loadAllSeaCreatureImages();
-    const creature = new SeaCreatureOceanObject(1);
-    creature.randomize();
-    expect(['A frog.', 'A duck.', 'A turtle.', 'An otter.']).toContain(
-      creature.altText,
-    );
+  it('replaces trash with the theme no images', async () => {
+    useTheme('weeds');
+    await loadAllTrashImages();
+    const item = new TrashOceanObject(1);
+    item.randomize();
+    expect([
+      'A tomato plant.',
+      'A head of lettuce.',
+      'A carrot.',
+      'A sunflower.',
+      'A pepper plant.',
+    ]).toContain(item.altText);
   });
 
-  it('uses the theme background where Oceans shows water', () => {
-    useTheme('forests');
-    const forestBackground = resolveTheme('forests').images.background;
-    expect(backgroundPathForMode(Modes.Predicting)).toBe(forestBackground);
-    expect(backgroundPathForMode(Modes.Pond)).toBe(forestBackground);
-    expect(backgroundPathForMode(Modes.Training)).not.toBe(forestBackground);
+  it('uses the theme background and classroom', () => {
+    useTheme('recycling');
+    const {background, classroom} = resolveTheme('recycling').images;
+    expect(backgroundPathForMode(Modes.Predicting)).toBe(background);
+    expect(backgroundPathForMode(Modes.Pond)).toBe(background);
+    expect(backgroundPathForMode(Modes.Training)).toBe(classroom);
 
     useTheme('oceans');
-    expect(backgroundPathForMode(Modes.Predicting)).not.toBe(forestBackground);
+    expect(backgroundPathForMode(Modes.Predicting)).not.toBe(background);
+    expect(backgroundPathForMode(Modes.Training)).not.toBe(classroom);
   });
 
-  it('asks the Forests question through theme text', () => {
-    const forests = resolveTheme('forests');
-    I18n.initI18n({}, forests.text?.en);
-    expect(I18n.t('isThisAFish')).toBe('Is this a bird?');
-    expect(I18n.t('fish')).toBe('Bird');
-
-    I18n.initI18n({}, {});
-    expect(I18n.t('isThisAFish')).toBe('Is this a fish?');
-  });
-
-  it('uses the theme classroom for training', () => {
-    useTheme('forests');
-    expect(backgroundPathForMode(Modes.Training)).toBe(
-      resolveTheme('forests').images.classroom,
-    );
-    useTheme('oceans');
-    expect(backgroundPathForMode(Modes.Training)).toBeTruthy();
-    expect(backgroundPathForMode(Modes.Training)).not.toBe(
-      resolveTheme('forests').images.classroom,
-    );
-  });
-
-  it('gives every guide picture role a theme can swap', () => {
+  it('marks each guide picture with a role a theme can swap', () => {
     const roles = guidesHoc
       .map(entry => entry.imageRole)
       .filter((role): role is NonNullable<typeof role> => !!role);
     expect(new Set(roles)).toEqual(
       new Set(['bottle', 'can', 'seahorse', 'turtle']),
     );
-    expect(resolveTheme('forests').images.guide?.seahorse).toBeTruthy();
+    expect(resolveTheme('wheat').images.guide?.can).toBeTruthy();
     expect(resolveTheme('oceans').images.guide).toBeUndefined();
   });
+});
 
-  it('replaces the ocean facts for Forests and Rivers', () => {
-    for (const id of ['forests', 'rivers']) {
-      const text = resolveTheme(id).text?.en ?? {};
+describe('theme text', () => {
+  it('asks each theme question through theme text', () => {
+    I18n.initI18n({}, THEME_TEXT.wheat);
+    expect(I18n.t('isThisAFish')).toBe('Is this wheat?');
+    expect(I18n.t('fish')).toBe('Wheat');
+
+    I18n.initI18n({}, {});
+    expect(I18n.t('isThisAFish')).toBe('Is this a fish?');
+  });
+
+  it('replaces both ocean facts in every theme', () => {
+    for (const id of THEMED) {
       for (const key of [
         'fishvtrash-training-pause1',
         'fishvtrash-training-pause3',
-        'creaturesvtrash-training-init2',
-        'creaturesvtrash-training-init4',
       ]) {
-        expect(text[key]).toBeTruthy();
-        expect(text[key]).not.toMatch(/\bocean\b(?! *\.)/i);
+        expect(THEME_TEXT[id][key]).toBeTruthy();
+        expect(THEME_TEXT[id][key]).not.toMatch(/ocean|fish/i);
       }
     }
   });

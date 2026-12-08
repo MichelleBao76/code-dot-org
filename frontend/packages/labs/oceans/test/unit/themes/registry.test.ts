@@ -4,6 +4,7 @@ import {
   contrastRatio,
   isThemeModeSupported,
   resolveTheme,
+  THEMES,
   themeRegistry,
   validateTheme,
 } from '../../../src/themes/registry';
@@ -27,12 +28,18 @@ describe('theme registry', () => {
     expect(resolveTheme('missing').id).toBe('oceans');
   });
 
-  it('limits Rivers and Forests to image modes', () => {
-    for (const themeId of ['rivers', 'forests']) {
+  it('limits Weeds, Recycling and Wheat to the classify mode', () => {
+    for (const themeId of ['weeds', 'recycling', 'wheat']) {
       expect(isThemeModeSupported(themeId, 'fishvtrash')).toBe(true);
-      expect(isThemeModeSupported(themeId, 'creaturesvtrash')).toBe(true);
+      expect(isThemeModeSupported(themeId, 'creaturesvtrash')).toBe(false);
       expect(isThemeModeSupported(themeId, 'short')).toBe(false);
       expect(isThemeModeSupported(themeId, 'long')).toBe(false);
+    }
+  });
+
+  it('keys every theme by its own ID', () => {
+    for (const [key, theme] of Object.entries(THEMES)) {
+      expect(theme.id).toBe(key);
     }
   });
 });

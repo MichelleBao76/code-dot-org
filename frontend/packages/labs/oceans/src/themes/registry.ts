@@ -1,8 +1,8 @@
 import messages from '../../i18n/oceans.json';
 import type {AppModeValue} from '../oceans/constants';
 
-import {forestImages, riverImages} from './images';
-import {forestText, riverText} from './text';
+import {THEME_IMAGES} from './images';
+import {THEME_TEXT} from './text';
 import type {OceansTheme, ResolvedOceansTheme} from './types';
 
 const appModes = new Set<AppModeValue>([
@@ -28,44 +28,74 @@ const defaultTheme: OceansTheme = {
   terms: {},
 };
 
-const themes: OceansTheme[] = [
-  defaultTheme,
-  {
-    id: 'rivers',
-    name: 'AI for Rivers',
-    modes: ['fishvtrash', 'creaturesvtrashdemo', 'creaturesvtrash'],
+/** Theme IDs. The selected ID is the key into THEMES and THEME_IMAGES. */
+export type ThemeId = 'oceans' | 'weeds' | 'recycling' | 'wheat';
+
+/**
+ * Every theme, keyed by ID. The lab looks up the selected theme here; its
+ * images come from THEME_IMAGES[id] and its text from THEME_TEXT[id].
+ * Colors are contrast-checked: text on surface and the light text on the
+ * warning-colored Continue / Run / Finish buttons both pass WCAG AA.
+ */
+export const THEMES: Record<ThemeId, OceansTheme> = {
+  oceans: defaultTheme,
+  weeds: {
+    id: 'weeds',
+    name: 'AI for Gardens (Weeds)',
+    modes: ['fishvtrash'],
     colors: {
-      primary: '#247a6b',
-      accent: '#58a88a',
-      success: '#26734d',
-      danger: '#b8473d',
-      warning: '#d58c24',
-      text: '#20352d',
+      primary: '#6aa84f',
+      accent: '#3d7a35',
+      warning: '#2f5d2a',
+      text: '#2b3a22',
+      surface: '#f4f1e6',
+    },
+    ...THEME_IMAGES.weeds,
+    terms: {yesLabel: 'weed', noLabel: 'not a weed', place: 'the garden'},
+    text: {en: THEME_TEXT.weeds},
+  },
+  recycling: {
+    id: 'recycling',
+    name: 'AI for Recycling',
+    modes: ['fishvtrash'],
+    colors: {
+      primary: '#2f8fd6',
+      accent: '#3aa865',
+      warning: '#1f5f8b',
+      text: '#1e2d38',
       surface: '#ffffff',
     },
-    ...riverImages,
-    terms: {yesLabel: 'fish', noLabel: 'not fish', place: 'the river'},
-    text: {en: riverText},
-  },
-  {
-    id: 'forests',
-    name: 'AI for Forests',
-    modes: ['fishvtrash', 'creaturesvtrashdemo', 'creaturesvtrash'],
-    // Contrast-checked palette from the MVP3 theme audit. Warning drives the
-    // Continue / Run / Finish buttons, so it uses the dark green (light text on
-    // it reads at 7.7:1). Success and danger keep the Oceans defaults.
-    colors: {
-      primary: '#75c28f',
-      accent: '#4a976a',
-      warning: '#164432',
-      text: '#164432',
-      surface: '#b6e4ae',
+    ...THEME_IMAGES.recycling,
+    terms: {
+      yesLabel: 'recyclable',
+      noLabel: 'not recyclable',
+      place: 'the recycling bin',
     },
-    ...forestImages,
-    terms: {yesLabel: 'bird', noLabel: 'not a bird', place: 'the forest'},
-    text: {en: forestText},
+    text: {en: THEME_TEXT.recycling},
   },
-];
+  wheat: {
+    id: 'wheat',
+    name: 'AI for Farms (Wheat)',
+    modes: ['fishvtrash'],
+    colors: {
+      primary: '#d9a22e',
+      accent: '#8a5a2e',
+      warning: '#7a4a1e',
+      text: '#3a2a14',
+      surface: '#fdf6e3',
+    },
+    ...THEME_IMAGES.wheat,
+    terms: {yesLabel: 'wheat', noLabel: 'not wheat', place: 'the field'},
+    text: {en: THEME_TEXT.wheat},
+  },
+};
+
+const themes: OceansTheme[] = Object.values(THEMES);
+
+const findTheme = (id?: string): OceansTheme | undefined =>
+  id && Object.prototype.hasOwnProperty.call(THEMES, id)
+    ? THEMES[id as ThemeId]
+    : undefined;
 
 const fallbackColors = {
   primary: '#3fa2f7',
@@ -87,7 +117,7 @@ const fallbackImages = {
 export const themeRegistry: ReadonlyArray<OceansTheme> = themes;
 
 export const resolveTheme = (id?: string): ResolvedOceansTheme => {
-  const theme = themes.find(candidate => candidate.id === id) ?? defaultTheme;
+  const theme = findTheme(id) ?? defaultTheme;
   return {
     ...theme,
     colors: {...fallbackColors, ...theme.colors},
@@ -106,7 +136,7 @@ export const isThemeModeSupported = (
   themeId: string,
   mode: string,
 ): boolean => {
-  const theme = themes.find(candidate => candidate.id === themeId);
+  const theme = findTheme(themeId);
   return !!theme && theme.modes.includes(mode as AppModeValue);
 };
 

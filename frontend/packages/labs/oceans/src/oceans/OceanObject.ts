@@ -638,7 +638,9 @@ export class TrashOceanObject extends OceanObject {
   }
 
   /**
-   * Draw the trash image (rotated randomly) onto the canvas.
+   * Draw the trash image onto the canvas. Oceans trash floats at a random
+   * angle; a theme's own "no" items (plants, packaging) stay upright, so the
+   * A.I. can't tell "yes" from "no" by orientation alone.
    *
    * @param canvas - Target canvas element.
    * @param generateLogits - When true, kick off async mobilenet inference.
@@ -647,7 +649,9 @@ export class TrashOceanObject extends OceanObject {
     const ctx = canvas.getContext('2d')!;
     ctx.save();
     ctx.translate(canvas.width / 2, canvas.height / 2);
-    ctx.rotate(Math.random() * 2 * Math.PI);
+    if (!themeImageList('noItems')) {
+      ctx.rotate(Math.random() * 2 * Math.PI);
+    }
     const xpos = (-1 * this.image.width) / 2;
     const ypos = (-1 * this.image.height) / 2;
     ctx.drawImage(this.image, xpos, ypos);

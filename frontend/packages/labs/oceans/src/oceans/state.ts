@@ -1,7 +1,7 @@
+import type {ResolvedOceansTheme} from '../themes/types';
 import type KNNTrainer from '../utils/KNNTrainer';
 import type SVMTrainer from '../utils/SVMTrainer';
 
-import type {GuideEntry} from './models/guideTypes';
 import type {OceanObject} from './OceanObject';
 
 /**
@@ -32,6 +32,7 @@ export interface PondFishBound {
 /** Top-level application state object, threaded through all lab subsystems. */
 export interface State {
   appMode: string | null;
+  theme: ResolvedOceansTheme | null;
   currentMode: number | null;
   fishData: PondFish[];
   pondFish: PondFish[];
@@ -79,10 +80,12 @@ export interface State {
   guideTypingTimer: ReturnType<typeof setTimeout> | undefined;
   showConfirmationDialog: boolean;
   confirmationDialogOnYes: (() => void) | null;
+  /** Overrides the speech language when set (the `?tts=` URL parameter). */
   textToSpeechLocale: string | undefined;
-  hasTextToSpeechStartedByClick: boolean;
-  /** Stores the guide object for which TTS has been started (or undefined). */
-  textToSpeechCurrentGuide: GuideEntry | null | undefined;
+  /** Whether guide narration is enabled. */
+  textToSpeechEnabled: boolean;
+  /** BCP-47 language of the text the lab shows; guides are spoken in it. */
+  locale: string;
   /** Optional guide sequence key (e.g. 'K5') selecting which guide set to show. */
   guides: string | undefined;
   /** Word fish slots per lane index; null means the slot is unfilled. */
@@ -108,6 +111,7 @@ let setStateCallback: (() => void) | null = null;
 
 const initialState: State = {
   appMode: null,
+  theme: null,
   currentMode: null,
   fishData: [],
   pondFish: [],
@@ -150,8 +154,8 @@ const initialState: State = {
   showConfirmationDialog: false,
   confirmationDialogOnYes: null,
   textToSpeechLocale: undefined,
-  hasTextToSpeechStartedByClick: false,
-  textToSpeechCurrentGuide: undefined,
+  textToSpeechEnabled: true,
+  locale: 'en',
   guides: undefined,
   wordFish: null,
   fishCount: 0,

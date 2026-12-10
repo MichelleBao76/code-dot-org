@@ -16,7 +16,6 @@ import recyclingPaperbag from '@/assets/themes/recycling/parts/paperbag.svg';
 import recyclingRip from '@/assets/themes/recycling/parts/rip.svg';
 import recyclingSock from '@/assets/themes/recycling/parts/sock.svg';
 import recyclingStainFood from '@/assets/themes/recycling/parts/stain-food.svg';
-import recyclingStainGrime from '@/assets/themes/recycling/parts/stain-grime.svg';
 import recyclingStainMud from '@/assets/themes/recycling/parts/stain-mud.svg';
 import weedsCenterBig from '@/assets/themes/weeds/parts/center-big.svg';
 import weedsCenterDot from '@/assets/themes/weeds/parts/center-dot.svg';
@@ -61,6 +60,17 @@ import type {ThemeParts} from './types';
  * Options marked `exclusions: ['short']` are left out of Fish Short
  * so its words (3 colours, 3 shapes) stay clear.
  */
+/** Items a red food stain would be hard to see on or would look wrong on. */
+const FOOD_HIDDEN_ON = [
+  'can',
+  'canCrumpled',
+  'chipBag',
+  'bottle',
+  'bottleCrumpled',
+  'cup',
+  'cupCrumpled',
+];
+
 /** Recycling's crumpled items, which never also get torn. */
 const CRUMPLED = [
   'bottleCrumpled',
@@ -253,12 +263,7 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
           food: {
             src: recyclingStainFood,
             knnData: [1, 0, 1],
-            notWith: ['can', 'canCrumpled', 'chipBag'],
-          },
-          grime: {
-            src: recyclingStainGrime,
-            knnData: [1, 0, 0],
-            notWith: ['newspaper', 'newspaperCrumpled'],
+            notWith: FOOD_HIDDEN_ON,
           },
         },
       },

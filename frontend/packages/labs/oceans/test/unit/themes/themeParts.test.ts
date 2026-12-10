@@ -101,7 +101,7 @@ describe('theme parts', () => {
       item.randomize();
       const [object, stain] = item.choices!.map(c => c.key);
       if (stain === 'food') {
-        expect(['can', 'canCrumpled', 'chipBag']).not.toContain(object);
+        expect(object).not.toMatch(/^(can|chipBag|bottle|cup)/);
       }
       if (item.choices![2].key !== 'none') {
         expect(object).not.toMatch(/Crumpled$/);

@@ -4,7 +4,6 @@ import recyclingCanCrumpled from '@/assets/themes/recycling/parts/can-crumpled.s
 import recyclingCan from '@/assets/themes/recycling/parts/can.svg';
 import recyclingCartonCrumpled from '@/assets/themes/recycling/parts/carton-crumpled.svg';
 import recyclingCarton from '@/assets/themes/recycling/parts/carton.svg';
-import recyclingChipbagCrumpled from '@/assets/themes/recycling/parts/chipbag-crumpled.svg';
 import recyclingChipbag from '@/assets/themes/recycling/parts/chipbag.svg';
 import recyclingCupCrumpled from '@/assets/themes/recycling/parts/cup-crumpled.svg';
 import recyclingCup from '@/assets/themes/recycling/parts/cup.svg';
@@ -15,7 +14,6 @@ import recyclingNewspaper from '@/assets/themes/recycling/parts/newspaper.svg';
 import recyclingPaperbagCrumpled from '@/assets/themes/recycling/parts/paperbag-crumpled.svg';
 import recyclingPaperbag from '@/assets/themes/recycling/parts/paperbag.svg';
 import recyclingRip from '@/assets/themes/recycling/parts/rip.svg';
-import recyclingSockCrumpled from '@/assets/themes/recycling/parts/sock-crumpled.svg';
 import recyclingSock from '@/assets/themes/recycling/parts/sock.svg';
 import recyclingStainFood from '@/assets/themes/recycling/parts/stain-food.svg';
 import recyclingStainGrime from '@/assets/themes/recycling/parts/stain-grime.svg';
@@ -194,9 +192,11 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
     },
   },
   recycling: {
-    // Everyday objects, smooth or crumpled, that can be stained or torn. The
-    // Fish Short words (clean, stained, crumpled, smooth, torn, transparent)
-    // each match something drawn. Objects keep their own colours.
+    // Everyday objects in the flat style of the Oceans trash, smooth or
+    // crumpled, that can be stained or torn. The Fish Short words (clean,
+    // stained, crumpled, smooth, torn, transparent) each match something
+    // drawn. Objects keep their own colours; stains never go on an object of
+    // the same colour (notWith).
     slots: [
       {
         // knnData: [see-through, crumpled]
@@ -217,9 +217,7 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
           paperBag: {src: recyclingPaperbag, knnData: [0, 0]},
           paperBagCrumpled: {src: recyclingPaperbagCrumpled, knnData: [0, 1]},
           chipBag: {src: recyclingChipbag, knnData: [0, 0]},
-          chipBagCrumpled: {src: recyclingChipbagCrumpled, knnData: [0, 1]},
           sock: {src: recyclingSock, knnData: [0, 0]},
-          sockCrumpled: {src: recyclingSockCrumpled, knnData: [0, 1]},
           cup: {src: recyclingCup, knnData: [1, 0], weight: 1.5},
           cupCrumpled: {
             src: recyclingCupCrumpled,
@@ -237,9 +235,27 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
         blend: 'clip',
         options: {
           none: {src: '', knnData: [0, 0, 0], weight: 3},
-          mud: {src: recyclingStainMud, knnData: [1, 1, 0]},
-          food: {src: recyclingStainFood, knnData: [1, 0, 1]},
-          grime: {src: recyclingStainGrime, knnData: [1, 0, 0]},
+          mud: {
+            src: recyclingStainMud,
+            knnData: [1, 1, 0],
+            notWith: ['paperBag', 'paperBagCrumpled'],
+          },
+          food: {
+            src: recyclingStainFood,
+            knnData: [1, 0, 1],
+            notWith: [
+              'can',
+              'canCrumpled',
+              'carton',
+              'cartonCrumpled',
+              'chipBag',
+            ],
+          },
+          grime: {
+            src: recyclingStainGrime,
+            knnData: [1, 0, 0],
+            notWith: ['newspaper', 'newspaperCrumpled'],
+          },
         },
       },
       {

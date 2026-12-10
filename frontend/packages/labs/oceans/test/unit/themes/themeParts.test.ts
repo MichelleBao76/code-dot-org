@@ -94,6 +94,27 @@ describe('theme parts', () => {
     }
   });
 
+  it('never puts a stain on an object of the same colour', () => {
+    useTheme('recycling', AppMode.FishLong);
+    for (let i = 0; i < 300; i++) {
+      const item = new ThemedPartsOceanObject(i);
+      item.randomize();
+      const [object, stain] = item.choices!.map(c => c.key);
+      if (stain === 'food') {
+        expect([
+          'can',
+          'canCrumpled',
+          'carton',
+          'cartonCrumpled',
+          'chipBag',
+        ]).not.toContain(object);
+      }
+      if (stain === 'mud') {
+        expect(['paperBag', 'paperBagCrumpled']).not.toContain(object);
+      }
+    }
+  });
+
   it('fills Fish Short with part-built theme items', () => {
     initFishData();
     useTheme('weeds', AppMode.FishShort);

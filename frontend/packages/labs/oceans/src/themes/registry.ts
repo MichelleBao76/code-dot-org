@@ -226,6 +226,16 @@ export const validateTheme = (theme: OceansTheme): string[] => {
       if (!(key in messages) && !english[key])
         errors.push(`parts key ${key} needs English text`);
     });
+    const earlierKeys = new Set<string>();
+    theme.parts.slots.forEach(slot => {
+      Object.values(slot.options).forEach(option =>
+        (option.notWith ?? []).forEach(key => {
+          if (!earlierKeys.has(key))
+            errors.push(`parts notWith ${key} is not an earlier option`);
+        }),
+      );
+      Object.keys(slot.options).forEach(key => earlierKeys.add(key));
+    });
     theme.parts.slots.forEach(slot => {
       const sizes = new Set(
         Object.values(slot.options).map(option => option.knnData.length),

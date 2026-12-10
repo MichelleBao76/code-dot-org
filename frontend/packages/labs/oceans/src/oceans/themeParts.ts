@@ -8,11 +8,14 @@ import {getState} from './state';
 
 /** A part option after its knnData is normalized and given a one-hot ID. */
 export interface PreparedPartOption {
+  /** The option's key in its slot, e.g. 'can'. */
+  key: string;
   src: string;
   knnData: number[];
   fieldInfos: FieldInfo[];
   anchors: Record<string, [number, number] | [number, number, number]>;
   weight: number;
+  notWith: string[];
   exclusions: string[];
 }
 
@@ -43,6 +46,7 @@ const oneHot = (index: number, length: number): number[] =>
  * one-hot ID, the same way fish parts are prepared (see initFishData).
  */
 const prepareSlot = (slot: ThemePartSlot): PreparedPartSlot => {
+  const keys = Object.keys(slot.options);
   const options: ThemePartOption[] = Object.values(slot.options);
   const width = options[0]?.knnData.length ?? 0;
   const min = new Array<number>(width).fill(Number.POSITIVE_INFINITY);
@@ -76,11 +80,13 @@ const prepareSlot = (slot: ThemePartSlot): PreparedPartSlot => {
         );
       }
       return {
+        key: keys[idx],
         src: option.src,
         knnData,
         fieldInfos,
         anchors: option.anchors ?? {},
         weight: option.weight ?? 1,
+        notWith: option.notWith ?? [],
         exclusions: option.exclusions ?? [],
       };
     }),
@@ -243,7 +249,15 @@ export class ThemedPartsOceanObject extends OceanObject {
   /** Pick any parts and colours not chosen yet, then build knnData. */
   randomize(): void {
     if (!this.choices) {
-      this.choices = this.parts.slots.map(({options}) => pickWeighted(options));
+      const chosen: string[] = [];
+      this.choices = this.parts.slots.map(({options}) => {
+        const allowed = options.filter(
+          o => !o.notWith.some(key => chosen.includes(key)),
+        );
+        const option = pickWeighted(allowed.length ? allowed : options);
+        chosen.push(option.key);
+        return option;
+      });
     }
     if (this.palette === undefined) {
       this.setPrimaryColor(

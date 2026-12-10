@@ -22,6 +22,11 @@ export interface ThemePartOption {
   anchors?: Record<string, [number, number] | [number, number, number]>;
   /** How often this option is picked relative to the others. Default 1. */
   weight?: number;
+  /**
+   * Option keys from earlier slots this option is never paired with, e.g. a
+   * red food stain is never put on a red can, where it would be hard to see.
+   */
+  notWith?: string[];
   /** Leave this option out of these modes. */
   exclusions?: AppModeValue[];
 }

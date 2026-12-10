@@ -2,6 +2,7 @@ import messages from '../../i18n/oceans.json';
 import type {AppModeValue} from '../oceans/constants';
 
 import {THEME_IMAGES} from './images';
+import {THEME_PARTS} from './parts';
 import {THEME_TEXT} from './text';
 import type {OceansTheme, ResolvedOceansTheme} from './types';
 
@@ -42,7 +43,13 @@ export const THEMES: Record<ThemeId, OceansTheme> = {
   weeds: {
     id: 'weeds',
     name: 'AI for Gardens (Weeds)',
-    modes: ['fishvtrash', 'creaturesvtrashdemo', 'creaturesvtrash'],
+    modes: [
+      'fishvtrash',
+      'creaturesvtrashdemo',
+      'creaturesvtrash',
+      'short',
+      'long',
+    ],
     colors: {
       primary: '#6aa84f',
       accent: '#3d7a35',
@@ -53,11 +60,18 @@ export const THEMES: Record<ThemeId, OceansTheme> = {
     ...THEME_IMAGES.weeds,
     terms: {yesLabel: 'weed', noLabel: 'not a weed', place: 'the garden'},
     text: {en: THEME_TEXT.weeds},
+    parts: THEME_PARTS.weeds,
   },
   recycling: {
     id: 'recycling',
     name: 'AI for Recycling',
-    modes: ['fishvtrash', 'creaturesvtrashdemo', 'creaturesvtrash'],
+    modes: [
+      'fishvtrash',
+      'creaturesvtrashdemo',
+      'creaturesvtrash',
+      'short',
+      'long',
+    ],
     colors: {
       primary: '#2f8fd6',
       accent: '#3aa865',
@@ -72,11 +86,18 @@ export const THEMES: Record<ThemeId, OceansTheme> = {
       place: 'the recycling bin',
     },
     text: {en: THEME_TEXT.recycling},
+    parts: THEME_PARTS.recycling,
   },
   wheat: {
     id: 'wheat',
     name: 'AI for Farms (Wheat)',
-    modes: ['fishvtrash', 'creaturesvtrashdemo', 'creaturesvtrash'],
+    modes: [
+      'fishvtrash',
+      'creaturesvtrashdemo',
+      'creaturesvtrash',
+      'short',
+      'long',
+    ],
     colors: {
       primary: '#d9a22e',
       accent: '#8a5a2e',
@@ -87,6 +108,7 @@ export const THEMES: Record<ThemeId, OceansTheme> = {
     ...THEME_IMAGES.wheat,
     terms: {yesLabel: 'wheat', noLabel: 'not wheat', place: 'the field'},
     text: {en: THEME_TEXT.wheat},
+    parts: THEME_PARTS.wheat,
   },
 };
 
@@ -187,11 +209,30 @@ export const validateTheme = (theme: OceansTheme): string[] => {
         errors.push(`images.${set} entry ${path} needs altText`);
     });
   });
+  // Part names and words are the theme's own keys, so its text defines them.
+  const partKeys = new Set([
+    ...(theme.parts?.slots ?? []).map(slot => slot.partType),
+    ...Object.values(theme.parts?.words ?? {}).flat(2),
+  ]);
   Object.values(theme.text ?? {}).forEach(localeStrings => {
     Object.keys(localeStrings).forEach(key => {
-      if (!(key in messages))
+      if (!(key in messages) && !partKeys.has(key))
         errors.push(`text key ${key} is not defined in i18n/oceans.json`);
     });
   });
+  if (theme.parts) {
+    const english = theme.text?.en ?? {};
+    partKeys.forEach(key => {
+      if (!(key in messages) && !english[key])
+        errors.push(`parts key ${key} needs English text`);
+    });
+    theme.parts.slots.forEach(slot => {
+      const sizes = new Set(
+        Object.values(slot.options).map(option => option.knnData.length),
+      );
+      if (sizes.size > 1)
+        errors.push(`parts ${slot.partType} options need equal knnData sizes`);
+    });
+  }
   return errors;
 };

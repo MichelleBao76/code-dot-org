@@ -28,13 +28,13 @@ describe('theme registry', () => {
     expect(resolveTheme('missing').id).toBe('oceans');
   });
 
-  it('supports classify and Creatures modes for Weeds, Recycling and Wheat', () => {
+  it('supports every mode for Weeds, Recycling and Wheat', () => {
     for (const themeId of ['weeds', 'recycling', 'wheat']) {
       expect(isThemeModeSupported(themeId, 'fishvtrash')).toBe(true);
       expect(isThemeModeSupported(themeId, 'creaturesvtrash')).toBe(true);
       expect(isThemeModeSupported(themeId, 'creaturesvtrashdemo')).toBe(true);
-      expect(isThemeModeSupported(themeId, 'short')).toBe(false);
-      expect(isThemeModeSupported(themeId, 'long')).toBe(false);
+      expect(isThemeModeSupported(themeId, 'short')).toBe(true);
+      expect(isThemeModeSupported(themeId, 'long')).toBe(true);
     }
   });
 

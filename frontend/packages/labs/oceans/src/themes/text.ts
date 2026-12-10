@@ -70,6 +70,53 @@ export const THEME_TEXT: Record<string, Record<string, string>> = {
       'Do you think A.I. will now do a better job finding what should be removed from the garden?  Let’s watch.',
     'creaturesvtrash-pond-init1':
       'Based on your training, here are some things that A.I. identified as “remove from the garden”.  How did A.I. do?',
+    wordQuestionShort:
+      'What type of plant do you want to train A.I. to detect?',
+    isThisFish: 'Is this plant {word}?',
+    'fishshort-words-init2':
+      'Let’s teach A.I. a new word by showing it examples of that type of plant.',
+    'fishshort-predicting-init1':
+      'With your training data, you have programmed A.I. to recognize “{word}” plants.',
+    'fishshort-predicting-init2': "Let's see A.I. identify “{word}” plants.",
+    'fishshort-pond-init1':
+      'Based on your training, A.I. identified {n, plural,one {this} other {these}} plants as “{word}”.  How did A.I. do?  You can Train More if you want to improve the results.',
+    'fishlong-words-init2':
+      'Let’s teach A.I. a word that depends on your opinion.  It is up to you to pick plants that match your word.',
+    'fishlong-training-pause1':
+      'Is it fair to use artificial intelligence to judge a plant by its looks?  A plant that looks “wild” to one person might be food or medicine to another.  A.I.’s analysis comes from the training we provide.  What unintended bias could this cause?',
+    'fishlong-training-many': "Wow.  That's a lot of plants!",
+    'fishlong-predicting-init1':
+      'With your training data, you have programmed A.I. to recognize “{word}” plants.',
+    'fishlong-predicting-init2': 'Let’s see A.I. identify “{word}” plants.',
+    'fishlong-pond-init1':
+      'Based on your training, A.I. identified {n, plural,one {this} other {these}} plants as “{word}”.  How did A.I. do?',
+    clickIndividualFish: 'Click individual plants to see their information.',
+    fishInformation: 'Plant information',
+    mostImportantParts: 'These were the most important plant parts:',
+    mostImportantPartsDescription:
+      'These were the most important plant parts in determining whether this plant was “*{word}*” or “**{notWord}**”.',
+    leaves: 'leaves',
+    stems: 'stem',
+    flowers: 'flower',
+    flowerCenters: 'flower center',
+    'word-yellow': 'Yellow',
+    'word-purple': 'Purple',
+    'word-red': 'Red',
+    'word-spiky': 'Spiky',
+    'word-grassy': 'Grassy',
+    'word-leafy': 'Leafy',
+    'word-pretty': 'Pretty',
+    'word-strange': 'Strange',
+    'word-cheerful': 'Cheerful',
+    'word-fancy': 'Fancy',
+    'word-plain': 'Plain',
+    'word-wild': 'Wild',
+    'word-delicate': 'Delicate',
+    'word-sneaky': 'Sneaky',
+    'word-healthy': 'Healthy',
+    'word-magical': 'Magical',
+    'word-gloomy': 'Gloomy',
+    'word-friendly': 'Friendly',
   },
   recycling: {
     fish: 'Recyclable',
@@ -114,6 +161,54 @@ export const THEME_TEXT: Record<string, Record<string, string>> = {
       'Do you think A.I. will now do a better job finding what can be recycled or composted?  Let’s watch.',
     'creaturesvtrash-pond-init1':
       'Based on your training, here are some objects that A.I. identified as “recycle or compost”.  How did A.I. do?',
+    wordQuestionShort:
+      'What type of container do you want to train A.I. to detect?',
+    isThisFish: 'Is this container {word}?',
+    'fishshort-words-init2':
+      'Let’s teach A.I. a new word by showing it examples of that type of container.',
+    'fishshort-predicting-init1':
+      'With your training data, you have programmed A.I. to recognize “{word}” containers.',
+    'fishshort-predicting-init2':
+      "Let's see A.I. identify “{word}” containers.",
+    'fishshort-pond-init1':
+      'Based on your training, A.I. identified {n, plural,one {this} other {these}} containers as “{word}”.  How did A.I. do?  You can Train More if you want to improve the results.',
+    'fishlong-words-init2':
+      'Let’s teach A.I. a word that depends on your opinion.  It is up to you to pick containers that match your word.',
+    'fishlong-training-pause1':
+      'Is it fair to use artificial intelligence to judge a container by its looks?  While A.I. might seem fair and neutral, its analysis comes from the training we provide.  What unintended bias could this cause?',
+    'fishlong-training-many': "Wow.  That's a lot of containers!",
+    'fishlong-predicting-init1':
+      'With your training data, you have programmed A.I. to recognize “{word}” containers.',
+    'fishlong-predicting-init2': 'Let’s see A.I. identify “{word}” containers.',
+    'fishlong-pond-init1':
+      'Based on your training, A.I. identified {n, plural,one {this} other {these}} containers as “{word}”.  How did A.I. do?',
+    clickIndividualFish:
+      'Click individual containers to see their information.',
+    fishInformation: 'Container information',
+    mostImportantParts: 'These were the most important container parts:',
+    mostImportantPartsDescription:
+      'These were the most important container parts in determining whether this container was “*{word}*” or “**{notWord}**”.',
+    containers: 'container shape',
+    lids: 'lid',
+    labels: 'label',
+    'word-blue': 'Blue',
+    'word-green': 'Green',
+    'word-brown': 'Brown',
+    'word-tall': 'Tall',
+    'word-boxy': 'Boxy',
+    'word-round': 'Round',
+    'word-useful': 'Useful',
+    'word-fancy': 'Fancy',
+    'word-cheap': 'Cheap',
+    'word-cool': 'Cool',
+    'word-old': 'Old',
+    'word-cute': 'Cute',
+    'word-boring': 'Boring',
+    'word-sturdy': 'Sturdy',
+    'word-flimsy': 'Flimsy',
+    'word-stylish': 'Stylish',
+    'word-messy': 'Messy',
+    'word-expensive': 'Expensive',
   },
   wheat: {
     fish: 'Wheat',
@@ -158,5 +253,54 @@ export const THEME_TEXT: Record<string, Record<string, string>> = {
       'Do you think A.I. will now do a better job identifying what belongs in the wheat field?  Let’s watch.',
     'creaturesvtrash-pond-init1':
       'Based on your training, here are some things that A.I. identified as “belongs in the field”.  How did A.I. do?',
+    wordQuestionShort:
+      'What type of wheat do you want to train A.I. to detect?',
+    isThisFish: 'Is this wheat {word}?',
+    'fishshort-words-init2':
+      'Let’s teach A.I. a new word by showing it examples of that type of wheat plant.',
+    'fishshort-predicting-init1':
+      'With your training data, you have programmed A.I. to recognize “{word}” wheat plants.',
+    'fishshort-predicting-init2':
+      "Let's see A.I. identify “{word}” wheat plants.",
+    'fishshort-pond-init1':
+      'Based on your training, A.I. identified {n, plural,one {this} other {these}} wheat plants as “{word}”.  How did A.I. do?  You can Train More if you want to improve the results.',
+    'fishlong-words-init2':
+      'Let’s teach A.I. a word that depends on your opinion.  It is up to you to pick wheat plants that match your word.',
+    'fishlong-training-pause1':
+      'Is it fair to use artificial intelligence to judge a crop by its looks?  A farmer might decide which fields need help based on what A.I. says.  Its analysis comes from the training we provide.  What unintended bias could this cause?',
+    'fishlong-training-many': "Wow.  That's a lot of wheat plants!",
+    'fishlong-predicting-init1':
+      'With your training data, you have programmed A.I. to recognize “{word}” wheat plants.',
+    'fishlong-predicting-init2':
+      'Let’s see A.I. identify “{word}” wheat plants.',
+    'fishlong-pond-init1':
+      'Based on your training, A.I. identified {n, plural,one {this} other {these}} wheat plants as “{word}”.  How did A.I. do?',
+    clickIndividualFish:
+      'Click individual wheat plants to see their information.',
+    fishInformation: 'Wheat plant information',
+    mostImportantParts: 'These were the most important wheat plant parts:',
+    mostImportantPartsDescription:
+      'These were the most important wheat plant parts in determining whether this wheat plant was “*{word}*” or “**{notWord}**”.',
+    wheatLeaves: 'leaves',
+    stalks: 'stalk',
+    heads: 'head (ear)',
+    'word-golden': 'Golden',
+    'word-green': 'Green',
+    'word-brown': 'Brown',
+    'word-bearded': 'Bearded',
+    'word-smooth': 'Smooth',
+    'word-plump': 'Plump',
+    'word-healthy': 'Healthy',
+    'word-ripe': 'Ripe',
+    'word-strong': 'Strong',
+    'word-weak': 'Weak',
+    'word-tasty': 'Tasty',
+    'word-valuable': 'Valuable',
+    'word-ready': 'Ready',
+    'word-dry': 'Dry',
+    'word-fresh': 'Fresh',
+    'word-thirsty': 'Thirsty',
+    'word-sickly': 'Sickly',
+    'word-beautiful': 'Beautiful',
   },
 };

@@ -24,9 +24,8 @@ Oceans version.
 | `recycling` | Can this be recycled? | Bottle, can, cardboard, … | Banana peel, battery, coffee cup, … |
 | `wheat`     | Is this wheat?        | Wheat stalks and a sheaf  | Canary grass, wild oat, mustard, …  |
 
-Weeds, Recycling and Wheat support Fish vs Trash (classify), Creatures vs
-Trash and the Creatures demo. Fish Short and Fish Long stay Oceans-only:
-their models use fish-part feature data, not whole images.
+Weeds, Recycling and Wheat support every mode: Fish vs Trash (classify),
+Creatures vs Trash, the Creatures demo, Fish Short and Fish Long.
 
 In the Creatures modes, `belongsItems` replace the sea creatures: things
 that are not "yes" items but still count as "yes" for the Creatures question.
@@ -65,3 +64,33 @@ PNG and JPG files go through Git LFS in this repo, so prefer SVG or WebP.
 5. Run the unit tests. `validateTheme(theme)` reports malformed IDs,
    unsupported modes, invalid colors, low contrast, missing alt text, and
    unknown message keys.
+
+## Fish Short and Fish Long: items built from parts
+
+Fish Short and Fish Long teach A.I. a word from the parts of generated fish
+(body, fins, colours) and then show which parts mattered most. A theme does
+the same with its own parts, set in `src/themes/parts.ts` (`THEME_PARTS`,
+keyed by theme ID):
+
+| ID          | Parts                               | Fish Short words                              |
+| ----------- | ----------------------------------- | --------------------------------------------- |
+| `weeds`     | Leaves, stem, flower, flower centre | Yellow, purple, red / spiky, grassy, leafy    |
+| `recycling` | Container shape, lid, label         | Blue, green, brown / tall, boxy, round        |
+| `wheat`     | Leaves, stalk, head (ear)           | Golden, green, brown / bearded, smooth, plump |
+
+Each theme also has its own Fish Long words (e.g. Wheat: healthy, ripe, dry).
+
+How parts work (`src/oceans/themeParts.ts`):
+
+- Each part is a 300x200 SVG frame. Slots draw back to front.
+- A slot can hang from an anchor an earlier part sets (e.g. the flower sits
+  on the stem's `top`). `origin` is where the attach point is in the art.
+- `tint: 'primary' | 'secondary'` multiplies the art by a palette colour, so
+  draw tinted parts in white/grey with darker outlines. `'none'` keeps the
+  art's colours.
+- `knnData` holds the measured attributes A.I. learns from (e.g. stem
+  height). They are normalized and given one-hot IDs like fish parts.
+- `exclusions: ['short']` leaves an option or colour out of Fish Short so its
+  six words stay clear.
+- Part names (`partType`) and words (`word-…`) are the theme's own text keys;
+  `validateTheme` checks the theme defines them.

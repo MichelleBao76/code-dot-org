@@ -103,13 +103,26 @@ describe('initAll speech cleanup', () => {
     ).toBe('#d9a22e');
   });
 
-  it('falls back to Oceans when a theme does not support the selected mode', async () => {
+  it('keeps a theme in Fish Short when it has parts', async () => {
     const {initAll} = await import('@/oceans/init');
     initAll({
       canvas: document.createElement('canvas'),
       backgroundCanvas: document.createElement('canvas'),
       appMode: 'short',
       themeId: 'wheat',
+      playSound: vi.fn(),
+      registerSound: vi.fn(),
+    });
+    expect(getState().theme?.id).toBe('wheat');
+  });
+
+  it('falls back to Oceans for an unknown theme', async () => {
+    const {initAll} = await import('@/oceans/init');
+    initAll({
+      canvas: document.createElement('canvas'),
+      backgroundCanvas: document.createElement('canvas'),
+      appMode: 'short',
+      themeId: 'missing',
       playSound: vi.fn(),
       registerSound: vi.fn(),
     });

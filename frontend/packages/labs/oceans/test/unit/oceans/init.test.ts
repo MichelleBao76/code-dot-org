@@ -87,14 +87,20 @@ describe('initAll speech cleanup', () => {
       canvas: document.createElement('canvas'),
       backgroundCanvas: document.createElement('canvas'),
       appMode: 'fishvtrash',
-      themeId: 'forests',
+      themeId: 'wheat',
       playSound: vi.fn(),
       registerSound: vi.fn(),
     });
 
-    expect(getState().theme?.id).toBe('forests');
-    expect(document.getElementById('container-react')?.dataset.theme).toBe('forests');
-    expect(document.getElementById('container-react')?.style.getPropertyValue('--ocean-color-blue')).toBe('#386c39');
+    expect(getState().theme?.id).toBe('wheat');
+    expect(document.getElementById('container-react')?.dataset.theme).toBe(
+      'wheat',
+    );
+    expect(
+      document
+        .getElementById('container-react')
+        ?.style.getPropertyValue('--ocean-color-blue'),
+    ).toBe('#d9a22e');
   });
 
   it('falls back to Oceans when a theme does not support the selected mode', async () => {
@@ -103,7 +109,7 @@ describe('initAll speech cleanup', () => {
       canvas: document.createElement('canvas'),
       backgroundCanvas: document.createElement('canvas'),
       appMode: 'short',
-      themeId: 'forests',
+      themeId: 'wheat',
       playSound: vi.fn(),
       registerSound: vi.fn(),
     });

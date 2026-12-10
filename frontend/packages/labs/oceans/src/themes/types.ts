@@ -8,14 +8,20 @@ export type GuideImageRole = 'bottle' | 'can' | 'seahorse' | 'turtle';
  * canvas size) with the slot's attach point at `ThemePartSlot.origin`.
  */
 export interface ThemePartOption {
+  /** Part art; '' for an option that draws nothing (e.g. no stain). */
   src: string;
   /**
    * Measured attributes the classifier learns from, e.g. [height, spikiness].
    * Every option in a slot needs the same number of values.
    */
   knnData: number[];
-  /** Points later slots attach to, in frame coordinates, e.g. {top: [150, 40]}. */
-  anchors?: Record<string, [number, number]>;
+  /**
+   * Points later slots attach to, in frame coordinates, e.g. {top: [150, 40]}.
+   * An optional third value turns the attached part, in degrees clockwise.
+   */
+  anchors?: Record<string, [number, number] | [number, number, number]>;
+  /** How often this option is picked relative to the others. Default 1. */
+  weight?: number;
   /** Leave this option out of these modes. */
   exclusions?: AppModeValue[];
 }
@@ -35,6 +41,13 @@ export interface ThemePartSlot {
   attachTo?: string;
   /** Where the attach point sits in this slot's art. Defaults to [0, 0]. */
   origin?: [number, number];
+  /**
+   * How the part combines with the parts drawn before it:
+   * - 'over' (default): drawn on top.
+   * - 'clip': drawn only where earlier parts are, e.g. a stain on an object.
+   * - 'cut': cuts its shape out of earlier parts, e.g. a torn-off piece.
+   */
+  blend?: 'over' | 'clip' | 'cut';
 }
 
 export interface ThemePartColor {
@@ -45,6 +58,10 @@ export interface ThemePartColor {
 /** How a theme builds its items from parts for Fish Short and Fish Long. */
 export interface ThemeParts {
   slots: ThemePartSlot[];
+  /**
+   * Palette for tinted slots. Leave empty when no slot is tinted and items
+   * keep their art's own colours; colour then isn't something A.I. learns.
+   */
   colors: Record<string, ThemePartColor>;
   /** Word choices (text keys), one array per column, like the Oceans word sets. */
   words: {short: string[][]; long: string[][]};

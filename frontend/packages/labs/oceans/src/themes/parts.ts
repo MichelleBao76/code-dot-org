@@ -1,17 +1,25 @@
-import recyclingBodyBottle from '@/assets/themes/recycling/parts/body-bottle.svg';
-import recyclingBodyCarton from '@/assets/themes/recycling/parts/body-carton.svg';
-import recyclingBodyJar from '@/assets/themes/recycling/parts/body-jar.svg';
-import recyclingBodyJug from '@/assets/themes/recycling/parts/body-jug.svg';
-import recyclingBodyTub from '@/assets/themes/recycling/parts/body-tub.svg';
-import recyclingLabelDots from '@/assets/themes/recycling/parts/label-dots.svg';
-import recyclingLabelLeaf from '@/assets/themes/recycling/parts/label-leaf.svg';
-import recyclingLabelStar from '@/assets/themes/recycling/parts/label-star.svg';
-import recyclingLabelStripes from '@/assets/themes/recycling/parts/label-stripes.svg';
-import recyclingLabelText from '@/assets/themes/recycling/parts/label-text.svg';
-import recyclingLidFlip from '@/assets/themes/recycling/parts/lid-flip.svg';
-import recyclingLidPump from '@/assets/themes/recycling/parts/lid-pump.svg';
-import recyclingLidScrew from '@/assets/themes/recycling/parts/lid-screw.svg';
-import recyclingLidSport from '@/assets/themes/recycling/parts/lid-sport.svg';
+import recyclingBottleCrumpled from '@/assets/themes/recycling/parts/bottle-crumpled.svg';
+import recyclingBottle from '@/assets/themes/recycling/parts/bottle.svg';
+import recyclingCanCrumpled from '@/assets/themes/recycling/parts/can-crumpled.svg';
+import recyclingCan from '@/assets/themes/recycling/parts/can.svg';
+import recyclingCartonCrumpled from '@/assets/themes/recycling/parts/carton-crumpled.svg';
+import recyclingCarton from '@/assets/themes/recycling/parts/carton.svg';
+import recyclingChipbagCrumpled from '@/assets/themes/recycling/parts/chipbag-crumpled.svg';
+import recyclingChipbag from '@/assets/themes/recycling/parts/chipbag.svg';
+import recyclingCupCrumpled from '@/assets/themes/recycling/parts/cup-crumpled.svg';
+import recyclingCup from '@/assets/themes/recycling/parts/cup.svg';
+import recyclingHole from '@/assets/themes/recycling/parts/hole.svg';
+import recyclingJar from '@/assets/themes/recycling/parts/jar.svg';
+import recyclingNewspaperCrumpled from '@/assets/themes/recycling/parts/newspaper-crumpled.svg';
+import recyclingNewspaper from '@/assets/themes/recycling/parts/newspaper.svg';
+import recyclingPaperbagCrumpled from '@/assets/themes/recycling/parts/paperbag-crumpled.svg';
+import recyclingPaperbag from '@/assets/themes/recycling/parts/paperbag.svg';
+import recyclingRip from '@/assets/themes/recycling/parts/rip.svg';
+import recyclingSockCrumpled from '@/assets/themes/recycling/parts/sock-crumpled.svg';
+import recyclingSock from '@/assets/themes/recycling/parts/sock.svg';
+import recyclingStainFood from '@/assets/themes/recycling/parts/stain-food.svg';
+import recyclingStainGrime from '@/assets/themes/recycling/parts/stain-grime.svg';
+import recyclingStainMud from '@/assets/themes/recycling/parts/stain-mud.svg';
 import weedsCenterBig from '@/assets/themes/weeds/parts/center-big.svg';
 import weedsCenterDot from '@/assets/themes/weeds/parts/center-dot.svg';
 import weedsCenterStamens from '@/assets/themes/weeds/parts/center-stamens.svg';
@@ -29,19 +37,16 @@ import weedsStemCurvy from '@/assets/themes/weeds/parts/stem-curvy.svg';
 import weedsStemLeaning from '@/assets/themes/weeds/parts/stem-leaning.svg';
 import weedsStemShort from '@/assets/themes/weeds/parts/stem-short.svg';
 import weedsStemTall from '@/assets/themes/weeds/parts/stem-tall.svg';
-import wheatHeadBearded from '@/assets/themes/wheat/parts/head-bearded.svg';
-import wheatHeadDrooping from '@/assets/themes/wheat/parts/head-drooping.svg';
-import wheatHeadPlump from '@/assets/themes/wheat/parts/head-plump.svg';
+import wheatHeadChunky from '@/assets/themes/wheat/parts/head-chunky.svg';
+import wheatHeadFuzzy from '@/assets/themes/wheat/parts/head-fuzzy.svg';
+import wheatHeadSkinny from '@/assets/themes/wheat/parts/head-skinny.svg';
 import wheatHeadSmooth from '@/assets/themes/wheat/parts/head-smooth.svg';
-import wheatHeadThin from '@/assets/themes/wheat/parts/head-thin.svg';
-import wheatLeavesCurled from '@/assets/themes/wheat/parts/leaves-curled.svg';
+import wheatLeavesBushy from '@/assets/themes/wheat/parts/leaves-bushy.svg';
 import wheatLeavesDroopy from '@/assets/themes/wheat/parts/leaves-droopy.svg';
-import wheatLeavesMany from '@/assets/themes/wheat/parts/leaves-many.svg';
-import wheatLeavesUpright from '@/assets/themes/wheat/parts/leaves-upright.svg';
-import wheatStalkBent from '@/assets/themes/wheat/parts/stalk-bent.svg';
+import wheatLeavesTwo from '@/assets/themes/wheat/parts/leaves-two.svg';
+import wheatStalkDroopy from '@/assets/themes/wheat/parts/stalk-droopy.svg';
 import wheatStalkLeaning from '@/assets/themes/wheat/parts/stalk-leaning.svg';
-import wheatStalkShort from '@/assets/themes/wheat/parts/stalk-short.svg';
-import wheatStalkTall from '@/assets/themes/wheat/parts/stalk-tall.svg';
+import wheatStalkStraight from '@/assets/themes/wheat/parts/stalk-straight.svg';
 import wheatStalkWavy from '@/assets/themes/wheat/parts/stalk-wavy.svg';
 
 import type {ThemeParts} from './types';
@@ -189,162 +194,150 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
     },
   },
   recycling: {
+    // Everyday objects, smooth or crumpled, that can be stained or torn. The
+    // Fish Short words (clean, stained, crumpled, smooth, torn, transparent)
+    // each match something drawn. Objects keep their own colours.
     slots: [
       {
-        partType: 'containers',
-        tint: 'primary',
-        options: {
-          bottle: {
-            src: recyclingBodyBottle,
-            knnData: [160, 80, 1],
-            anchors: {top: [150, 32], label: [150, 130]},
-          },
-          carton: {
-            src: recyclingBodyCarton,
-            knnData: [148, 80, 0],
-            anchors: {top: [169, 54], label: [150, 140]},
-          },
-          jar: {
-            src: recyclingBodyJar,
-            knnData: [108, 110, 3],
-            anchors: {top: [150, 84], label: [150, 148]},
-          },
-          jug: {
-            src: recyclingBodyJug,
-            knnData: [150, 110, 1],
-            anchors: {top: [150, 42], label: [150, 140]},
-            exclusions: ['short'],
-          },
-          tub: {
-            src: recyclingBodyTub,
-            knnData: [96, 116, 1],
-            anchors: {top: [150, 96], label: [150, 152]},
-            exclusions: ['short'],
-          },
-        },
-      },
-      {
-        partType: 'lids',
-        tint: 'secondary',
-        attachTo: 'top',
-        origin: [150, 40],
-        options: {
-          screw: {src: recyclingLidScrew, knnData: [20]},
-          flip: {src: recyclingLidFlip, knnData: [18]},
-          sport: {src: recyclingLidSport, knnData: [30]},
-          pump: {src: recyclingLidPump, knnData: [38]},
-        },
-      },
-      {
-        partType: 'labels',
+        // knnData: [see-through, crumpled]
+        partType: 'items',
         tint: 'none',
-        attachTo: 'label',
-        origin: [150, 121],
         options: {
-          text: {src: recyclingLabelText, knnData: [1]},
-          stripes: {src: recyclingLabelStripes, knnData: [2]},
-          dots: {src: recyclingLabelDots, knnData: [3]},
-          star: {src: recyclingLabelStar, knnData: [2]},
-          leaf: {src: recyclingLabelLeaf, knnData: [1]},
+          bottle: {src: recyclingBottle, knnData: [1, 0], weight: 1.5},
+          bottleCrumpled: {
+            src: recyclingBottleCrumpled,
+            knnData: [1, 1],
+            weight: 1.5,
+          },
+          can: {src: recyclingCan, knnData: [0, 0]},
+          canCrumpled: {src: recyclingCanCrumpled, knnData: [0, 1]},
+          carton: {src: recyclingCarton, knnData: [0, 0]},
+          cartonCrumpled: {src: recyclingCartonCrumpled, knnData: [0, 1]},
+          jar: {src: recyclingJar, knnData: [1, 0], weight: 1.5},
+          paperBag: {src: recyclingPaperbag, knnData: [0, 0]},
+          paperBagCrumpled: {src: recyclingPaperbagCrumpled, knnData: [0, 1]},
+          chipBag: {src: recyclingChipbag, knnData: [0, 0]},
+          chipBagCrumpled: {src: recyclingChipbagCrumpled, knnData: [0, 1]},
+          sock: {src: recyclingSock, knnData: [0, 0]},
+          sockCrumpled: {src: recyclingSockCrumpled, knnData: [0, 1]},
+          cup: {src: recyclingCup, knnData: [1, 0], weight: 1.5},
+          cupCrumpled: {
+            src: recyclingCupCrumpled,
+            knnData: [1, 1],
+            weight: 1.5,
+          },
+          newspaper: {src: recyclingNewspaper, knnData: [0, 0]},
+          newspaperCrumpled: {src: recyclingNewspaperCrumpled, knnData: [0, 1]},
+        },
+      },
+      {
+        // knnData: [stained, muddy, food]
+        partType: 'stains',
+        tint: 'none',
+        blend: 'clip',
+        options: {
+          none: {src: '', knnData: [0, 0, 0], weight: 3},
+          mud: {src: recyclingStainMud, knnData: [1, 1, 0]},
+          food: {src: recyclingStainFood, knnData: [1, 0, 1]},
+          grime: {src: recyclingStainGrime, knnData: [1, 0, 0]},
+        },
+      },
+      {
+        // knnData: [torn, hole]
+        partType: 'damage',
+        tint: 'none',
+        blend: 'cut',
+        options: {
+          none: {src: '', knnData: [0, 0], weight: 3},
+          rip: {src: recyclingRip, knnData: [1, 0]},
+          hole: {src: recyclingHole, knnData: [1, 1]},
         },
       },
     ],
-    colors: {
-      blue: {rgb: [70, 140, 215]},
-      darkBlue: {rgb: [40, 90, 170]},
-      green: {rgb: [80, 170, 90]},
-      darkGreen: {rgb: [40, 120, 70]},
-      brown: {rgb: [165, 110, 60]},
-      darkBrown: {rgb: [120, 75, 40]},
-      red: {rgb: [220, 70, 60], exclusions: ['short']},
-      clear: {rgb: [215, 230, 235], exclusions: ['short']},
-      yellow: {rgb: [245, 205, 60], exclusions: ['short']},
-      purple: {rgb: [150, 100, 200], exclusions: ['short']},
-      black: {rgb: [80, 80, 80], exclusions: ['short']},
-    },
+    colors: {},
     words: {
       short: [
-        ['word-blue', 'word-green', 'word-brown'],
-        ['word-tall', 'word-boxy', 'word-round'],
+        ['word-clean', 'word-stained', 'word-crumpled'],
+        ['word-smooth', 'word-torn', 'word-transparent'],
       ],
       long: [
         [
-          'word-useful',
-          'word-fancy',
-          'word-cheap',
-          'word-cool',
-          'word-old',
-          'word-cute',
-          'word-boring',
-          'word-sturdy',
-          'word-flimsy',
-          'word-stylish',
+          'word-grimy',
+          'word-irregular',
+          'word-intact',
+          'word-structured',
           'word-messy',
-          'word-expensive',
+          'word-gross',
+          'word-wornOut',
+          'word-reusable',
+          'word-broken',
+          'word-tidy',
+          'word-wasteful',
+          'word-useful',
         ],
       ],
     },
   },
   wheat: {
+    // Bold, easy-to-tell-apart shapes: fuzzy (long bristles) or smooth
+    // heads, straight or wavy stalks. Fish Short leaves out the extra shapes.
     slots: [
       {
+        // knnData: [leaf count, droop]
         partType: 'wheatLeaves',
         tint: 'secondary',
         options: {
-          upright: {src: wheatLeavesUpright, knnData: [2, 0]},
-          many: {src: wheatLeavesMany, knnData: [5, 0]},
-          droopy: {src: wheatLeavesDroopy, knnData: [3, 2]},
-          curled: {src: wheatLeavesCurled, knnData: [2, 3]},
+          two: {src: wheatLeavesTwo, knnData: [2, 0]},
+          bushy: {src: wheatLeavesBushy, knnData: [6, 0]},
+          droopy: {src: wheatLeavesDroopy, knnData: [4, 1]},
         },
       },
       {
+        // knnData: [height, wavy, bend]; the head anchor turns the head to follow the stalk
         partType: 'stalks',
         tint: 'primary',
         options: {
-          tall: {
-            src: wheatStalkTall,
-            knnData: [130, 0],
-            anchors: {head: [150, 62]},
-          },
-          short: {
-            src: wheatStalkShort,
-            knnData: [92, 0],
-            anchors: {head: [150, 100]},
-          },
-          bent: {
-            src: wheatStalkBent,
-            knnData: [120, 2],
-            anchors: {head: [178, 78]},
-          },
-          leaning: {
-            src: wheatStalkLeaning,
-            knnData: [118, 2],
-            anchors: {head: [122, 82]},
+          straight: {
+            src: wheatStalkStraight,
+            knnData: [78, 0, 0],
+            anchors: {head: [150, 118, 0]},
           },
           wavy: {
             src: wheatStalkWavy,
-            knnData: [124, 1],
-            anchors: {head: [150, 72]},
+            knnData: [78, 1, 0],
+            anchors: {head: [150, 118, 0]},
+          },
+          droopy: {
+            src: wheatStalkDroopy,
+            knnData: [90, 0, 2],
+            anchors: {head: [230, 92, 165]},
+            exclusions: ['short'],
+          },
+          leaning: {
+            src: wheatStalkLeaning,
+            knnData: [80, 0, 1],
+            anchors: {head: [112, 124, -39]},
+            exclusions: ['short'],
           },
         },
       },
       {
+        // knnData: [grain size, bristle length, rows]
         partType: 'heads',
         tint: 'primary',
         attachTo: 'head',
-        origin: [150, 60],
+        origin: [150, 120],
         options: {
-          bearded: {src: wheatHeadBearded, knnData: [10, 26, 6]},
-          smooth: {src: wheatHeadSmooth, knnData: [10, 0, 6]},
-          plump: {src: wheatHeadPlump, knnData: [15, 0, 5]},
-          thin: {
-            src: wheatHeadThin,
-            knnData: [7, 0, 7],
+          fuzzy: {src: wheatHeadFuzzy, knnData: [25, 26, 4]},
+          smooth: {src: wheatHeadSmooth, knnData: [26, 0, 4]},
+          chunky: {
+            src: wheatHeadChunky,
+            knnData: [36, 0, 3],
             exclusions: ['short'],
           },
-          drooping: {
-            src: wheatHeadDrooping,
-            knnData: [9, 14, 6],
+          skinny: {
+            src: wheatHeadSkinny,
+            knnData: [13, 10, 6],
             exclusions: ['short'],
           },
         },
@@ -365,22 +358,22 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
     words: {
       short: [
         ['word-golden', 'word-green', 'word-brown'],
-        ['word-bearded', 'word-smooth', 'word-plump'],
+        ['word-fuzzy', 'word-wavy', 'word-straight'],
       ],
       long: [
         [
           'word-healthy',
-          'word-ripe',
           'word-strong',
           'word-weak',
-          'word-tasty',
-          'word-valuable',
-          'word-ready',
-          'word-dry',
-          'word-fresh',
           'word-thirsty',
-          'word-sickly',
-          'word-beautiful',
+          'word-tasty',
+          'word-pretty',
+          'word-neat',
+          'word-messy',
+          'word-wild',
+          'word-tired',
+          'word-happy',
+          'word-sturdy',
         ],
       ],
     },

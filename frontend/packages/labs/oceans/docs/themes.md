@@ -72,13 +72,16 @@ Fish Short and Fish Long teach A.I. a word from the parts of generated fish
 the same with its own parts, set in `src/themes/parts.ts` (`THEME_PARTS`,
 keyed by theme ID):
 
-| ID          | Parts                               | Fish Short words                              |
-| ----------- | ----------------------------------- | --------------------------------------------- |
-| `weeds`     | Leaves, stem, flower, flower centre | Yellow, purple, red / spiky, grassy, leafy    |
-| `recycling` | Container shape, lid, label         | Blue, green, brown / tall, boxy, round        |
-| `wheat`     | Leaves, stalk, head (ear)           | Golden, green, brown / bearded, smooth, plump |
+| ID          | Parts                                     | Fish Short words                                     |
+| ----------- | ----------------------------------------- | ---------------------------------------------------- |
+| `weeds`     | Leaves, stem, flower, flower centre       | Yellow, purple, red / spiky, grassy, leafy           |
+| `recycling` | Item (smooth or crumpled), stains, damage | Clean, stained, crumpled / smooth, torn, transparent |
+| `wheat`     | Leaves, stalk, head                       | Golden, green, brown / fuzzy, wavy, straight         |
 
-Each theme also has its own Fish Long words (e.g. Wheat: healthy, ripe, dry).
+Each theme also has its own Fish Long words (e.g. Recycling: grimy, intact,
+reusable). Recycling's words describe what is drawn: every item is an
+everyday object, smooth or crumpled, that may carry mud, food or grime and
+may be torn. Its items keep their own colours, so it has no palette.
 
 How parts work (`src/oceans/themeParts.ts`):
 
@@ -90,6 +93,13 @@ How parts work (`src/oceans/themeParts.ts`):
   art's colours.
 - `knnData` holds the measured attributes A.I. learns from (e.g. stem
   height). They are normalized and given one-hot IDs like fish parts.
+- `blend: 'clip'` draws a part only on earlier parts (a stain stays on its
+  item); `blend: 'cut'` cuts its shape out (a torn-off piece).
+- An anchor's optional third value turns the attached part (a wheat head
+  follows a drooping stalk).
+- `weight` makes an option come up more often; `src: ''` draws nothing
+  (e.g. "no stain").
+- `colors: {}` means no tinting; colour is then not something A.I. learns.
 - `exclusions: ['short']` leaves an option or colour out of Fish Short so its
   six words stay clear.
 - Part names (`partType`) and words (`word-…`) are the theme's own text keys;

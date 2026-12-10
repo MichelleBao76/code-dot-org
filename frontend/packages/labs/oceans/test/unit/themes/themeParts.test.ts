@@ -50,16 +50,28 @@ describe('theme parts', () => {
     expect(activeThemeParts()).not.toBeNull();
   });
 
-  it('keeps Fish Short to three colours and three shapes per theme', () => {
+  it('gives Fish Short six words and keeps colour themes to six colours', () => {
     for (const id of THEMED) {
+      expect(THEME_PARTS[id].words.short.flat()).toHaveLength(6);
       useTheme(id, AppMode.FishShort);
       const short = activeThemeParts()!;
       useTheme(id, AppMode.FishLong);
       const long = activeThemeParts()!;
+      if (Object.keys(THEME_PARTS[id].colors).length === 0) {
+        expect(short.colors).toHaveLength(0);
+        continue;
+      }
       expect(short.colors).toHaveLength(6);
       expect(long.colors.length).toBeGreaterThan(short.colors.length);
-      expect(THEME_PARTS[id].words.short.flat()).toHaveLength(6);
     }
+  });
+
+  it('keeps Recycling items in their own colours', () => {
+    useTheme('recycling', AppMode.FishShort);
+    const item = new ThemedPartsOceanObject(1);
+    item.randomize();
+    expect(item.palette).toBeNull();
+    expect(item.fieldInfos.some(f => f.partType === 'colors')).toBe(false);
   });
 
   it('gives every item knnData the classifier can explain by part', () => {
@@ -69,8 +81,12 @@ describe('theme parts', () => {
       item.randomize();
       expect(item.knnData!.length).toBe(item.fieldInfos.length);
       const partTypes = new Set(item.fieldInfos.map(f => f.partType));
+      const hasColors = Object.keys(THEME_PARTS[id].colors).length > 0;
       expect(partTypes).toEqual(
-        new Set([...THEME_PARTS[id].slots.map(s => s.partType), 'colors']),
+        new Set([
+          ...THEME_PARTS[id].slots.map(s => s.partType),
+          ...(hasColors ? ['colors'] : []),
+        ]),
       );
       partTypes.forEach(partType =>
         expect(THEME_TEXT[id][partType] ?? partType).toBeTruthy(),

@@ -11,7 +11,8 @@ export interface PreparedPartOption {
   src: string;
   knnData: number[];
   fieldInfos: FieldInfo[];
-  anchors: Record<string, [number, number]>;
+  anchors: Record<string, [number, number] | [number, number, number]>;
+  weight: number;
   exclusions: string[];
 }
 
@@ -79,6 +80,7 @@ const prepareSlot = (slot: ThemePartSlot): PreparedPartSlot => {
         knnData,
         fieldInfos,
         anchors: option.anchors ?? {},
+        weight: option.weight ?? 1,
         exclusions: option.exclusions ?? [],
       };
     }),
@@ -117,7 +119,7 @@ const forMode = (parts: PreparedParts, appMode: string): PreparedParts => ({
   }),
   colors: (() => {
     const kept = parts.colors.filter(c => !c.exclusions.includes(appMode));
-    return kept.length >= 2 ? kept : parts.colors;
+    return kept.length >= 2 || parts.colors.length === 0 ? kept : parts.colors;
   })(),
 });
 
@@ -144,7 +146,11 @@ export const loadThemePartImages = async (): Promise<void> => {
   }
   const srcs = new Set<string>();
   parts.slots.forEach(slot =>
-    Object.values(slot.options).forEach(option => srcs.add(option.src)),
+    Object.values(slot.options).forEach(option => {
+      if (option.src) {
+        srcs.add(option.src);
+      }
+    }),
   );
   await Promise.all(
     [...srcs].map(src =>
@@ -157,7 +163,29 @@ export const loadThemePartImages = async (): Promise<void> => {
 
 let tintCanvas: HTMLCanvasElement | null = null;
 
+let itemCanvas: HTMLCanvasElement | null = null;
+
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
+
+/** Pick an option, favouring options with a higher weight. */
+const pickWeighted = (options: PreparedPartOption[]): PreparedPartOption => {
+  const total = options.reduce((sum, o) => sum + o.weight, 0);
+  let r = Math.random() * total;
+  for (const option of options) {
+    r -= option.weight;
+    if (r < 0) {
+      return option;
+    }
+  }
+  return options[options.length - 1];
+};
+
+const makeCanvas = (width: number, height: number): HTMLCanvasElement => {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+};
 
 /**
  * A theme item built from parts (e.g. a plant from leaves, stem and flower),
@@ -173,7 +201,7 @@ export class ThemedPartsOceanObject extends OceanObject {
   choices?: PreparedPartOption[];
 
   /** Chosen primary and secondary colours. */
-  palette?: {primary: PreparedPartColor; secondary: PreparedPartColor};
+  palette?: {primary: PreparedPartColor; secondary: PreparedPartColor} | null;
 
   /** When true the item is drawn mirrored. */
   faceLeft?: boolean;
@@ -203,6 +231,10 @@ export class ThemedPartsOceanObject extends OceanObject {
    */
   setPrimaryColor(index: number): void {
     const {colors} = this.parts;
+    if (colors.length === 0) {
+      this.palette = null;
+      return;
+    }
     const primary = colors[index % colors.length];
     const secondary = pick(colors.filter(c => c !== primary));
     this.palette = {primary, secondary};
@@ -211,96 +243,117 @@ export class ThemedPartsOceanObject extends OceanObject {
   /** Pick any parts and colours not chosen yet, then build knnData. */
   randomize(): void {
     if (!this.choices) {
-      this.choices = this.parts.slots.map(({options}) => pick(options));
+      this.choices = this.parts.slots.map(({options}) => pickWeighted(options));
     }
-    if (!this.palette) {
+    if (this.palette === undefined) {
       this.setPrimaryColor(
         Math.floor(Math.random() * this.parts.colors.length),
       );
     }
-    const {primary, secondary} = this.palette!;
+    const colors = this.palette
+      ? [this.palette.primary, this.palette.secondary]
+      : [];
     this.knnData = [
       ...this.choices.flatMap(c => c.knnData),
-      ...primary.knnData,
-      ...secondary.knnData,
+      ...colors.flatMap(c => c.knnData),
     ];
     this.fieldInfos = [
       ...this.choices.flatMap(c => c.fieldInfos),
-      ...primary.fieldInfos,
-      ...secondary.fieldInfos,
+      ...colors.flatMap(c => c.fieldInfos),
     ];
   }
 
   /**
-   * Draw the parts back to front, tinting each by its slot's colour.
+   * Draw the parts back to front into the item's own canvas (tinting,
+   * turning and clipping each as its slot says), then onto the target.
    *
    * @param canvas - Target canvas element.
    * @param generateLogits - When true, kick off async mobilenet inference.
    */
   drawToCanvas(canvas: HTMLCanvasElement, generateLogits = true): void {
     const ctx = canvas.getContext('2d');
-    if (!ctx || !this.choices || !this.palette) {
+    if (!ctx || !this.choices || this.palette === undefined) {
       return;
     }
     const width = constants.fishCanvasWidth;
     const height = constants.fishCanvasHeight;
-    if (!tintCanvas) {
-      tintCanvas = document.createElement('canvas');
-      tintCanvas.width = width;
-      tintCanvas.height = height;
-    }
+    tintCanvas ??= makeCanvas(width, height);
+    itemCanvas ??= makeCanvas(width, height);
     const tintCtx = tintCanvas.getContext('2d', {willReadFrequently: true});
-    if (!tintCtx) {
+    const itemCtx = itemCanvas.getContext('2d');
+    if (!tintCtx || !itemCtx) {
       return;
     }
+    itemCtx.clearRect(0, 0, width, height);
+
+    const anchors: Record<string, [number, number, number]> = {};
+    this.parts.slots.forEach(({slot}, i) => {
+      const option = this.choices![i];
+      const img = partImages.get(option.src);
+      const [ox, oy] = slot.origin ?? [0, 0];
+      const [ax, ay, angle] = (slot.attachTo && anchors[slot.attachTo]) || [
+        ox,
+        oy,
+        0,
+      ];
+      const rad = (angle * Math.PI) / 180;
+      // Maps a point of this part's art onto the frame: attach point to
+      // anchor, turned by the anchor's angle.
+      const place = (x: number, y: number): [number, number] => [
+        ax + (x - ox) * Math.cos(rad) - (y - oy) * Math.sin(rad),
+        ay + (x - ox) * Math.sin(rad) + (y - oy) * Math.cos(rad),
+      ];
+      Object.entries(option.anchors).forEach(([name, [x, y, turn = 0]]) => {
+        anchors[name] = [...place(x, y), angle + turn];
+      });
+      if (!img) {
+        return;
+      }
+
+      tintCtx.setTransform(1, 0, 0, 1, 0, 0);
+      tintCtx.clearRect(0, 0, width, height);
+      tintCtx.translate(ax, ay);
+      tintCtx.rotate(rad);
+      tintCtx.translate(-ox, -oy);
+      tintCtx.drawImage(img, 0, 0, width, height);
+      tintCtx.setTransform(1, 0, 0, 1, 0, 0);
+
+      const rgb =
+        !this.palette || slot.tint === 'none'
+          ? null
+          : slot.tint === 'primary'
+            ? this.palette.primary.rgb
+            : this.palette.secondary.rgb;
+      if (rgb) {
+        const imageData = tintCtx.getImageData(0, 0, width, height);
+        const data = imageData.data;
+        for (let p = 0; p < data.length; p += 4) {
+          if (data[p + 3] > 0) {
+            // Multiply: white takes the colour, darker lines stay dark.
+            data[p] = (data[p] * rgb[0]) / 255;
+            data[p + 1] = (data[p + 1] * rgb[1]) / 255;
+            data[p + 2] = (data[p + 2] * rgb[2]) / 255;
+          }
+        }
+        tintCtx.putImageData(imageData, 0, 0);
+      }
+      // 'clip' lands only on what is drawn (a stain); 'cut' erases (a tear).
+      itemCtx.globalCompositeOperation =
+        slot.blend === 'clip'
+          ? 'source-atop'
+          : slot.blend === 'cut'
+            ? 'destination-out'
+            : 'source-over';
+      itemCtx.drawImage(tintCanvas!, 0, 0);
+      itemCtx.globalCompositeOperation = 'source-over';
+    });
 
     ctx.save();
     if (this.faceLeft) {
       ctx.translate(width, 0);
       ctx.scale(-1, 1);
     }
-
-    const anchors: Record<string, [number, number]> = {};
-    this.parts.slots.forEach(({slot}, i) => {
-      const option = this.choices![i];
-      const img = partImages.get(option.src);
-      const attach = slot.attachTo ? anchors[slot.attachTo] : undefined;
-      const origin = slot.origin ?? [0, 0];
-      const dx = attach ? attach[0] - origin[0] : 0;
-      const dy = attach ? attach[1] - origin[1] : 0;
-      Object.entries(option.anchors).forEach(([name, [x, y]]) => {
-        anchors[name] = [x + dx, y + dy];
-      });
-      if (!img) {
-        return;
-      }
-
-      const rgb =
-        slot.tint === 'primary'
-          ? this.palette!.primary.rgb
-          : slot.tint === 'secondary'
-            ? this.palette!.secondary.rgb
-            : null;
-      if (!rgb) {
-        ctx.drawImage(img, dx, dy, width, height);
-        return;
-      }
-      tintCtx.clearRect(0, 0, width, height);
-      tintCtx.drawImage(img, dx, dy, width, height);
-      const imageData = tintCtx.getImageData(0, 0, width, height);
-      const data = imageData.data;
-      for (let p = 0; p < data.length; p += 4) {
-        if (data[p + 3] > 0) {
-          // Multiply: white takes the colour, darker lines stay dark.
-          data[p] = (data[p] * rgb[0]) / 255;
-          data[p + 1] = (data[p + 1] * rgb[1]) / 255;
-          data[p + 2] = (data[p + 2] * rgb[2]) / 255;
-        }
-      }
-      tintCtx.putImageData(imageData, 0, 0);
-      ctx.drawImage(tintCanvas!, 0, 0);
-    });
-
+    ctx.drawImage(itemCanvas, 0, 0);
     ctx.restore();
     if (generateLogits) {
       void this.generateLogitsAsync(canvas);

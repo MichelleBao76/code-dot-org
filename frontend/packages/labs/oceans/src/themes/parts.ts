@@ -15,7 +15,11 @@ import recyclingPaperbagCrumpled from '@/assets/themes/recycling/parts/paperbag-
 import recyclingPaperbag from '@/assets/themes/recycling/parts/paperbag.svg';
 import recyclingRip from '@/assets/themes/recycling/parts/rip.svg';
 import recyclingSock from '@/assets/themes/recycling/parts/sock.svg';
-import recyclingStainMud from '@/assets/themes/recycling/parts/stain-mud.svg';
+import recyclingStainMudHigh from '@/assets/themes/recycling/parts/stain-mud-high.svg';
+import recyclingStainMudLeft from '@/assets/themes/recycling/parts/stain-mud-left.svg';
+import recyclingStainMudLow from '@/assets/themes/recycling/parts/stain-mud-low.svg';
+import recyclingStainMudMiddle from '@/assets/themes/recycling/parts/stain-mud-middle.svg';
+import recyclingStainMudRight from '@/assets/themes/recycling/parts/stain-mud-right.svg';
 import weedsCenterBig from '@/assets/themes/weeds/parts/center-big.svg';
 import weedsCenterDot from '@/assets/themes/weeds/parts/center-dot.svg';
 import weedsCenterStamens from '@/assets/themes/weeds/parts/center-stamens.svg';
@@ -59,6 +63,9 @@ import type {ThemeParts} from './types';
  * Options marked `exclusions: ['short']` are left out of Fish Short
  * so its words (3 colours, 3 shapes) stay clear.
  */
+/** Mud would be hard to see on the brown paper bag. */
+const NO_MUD = ['paperBag', 'paperBagCrumpled'];
+
 /** Items that never get torn: crumpled ones and the sock. */
 const NO_TEARS = [
   'sock',
@@ -244,10 +251,35 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
         blend: 'clip',
         options: {
           none: {src: '', knnData: [0], weight: 3},
-          mud: {
-            src: recyclingStainMud,
+          mudLow: {
+            src: recyclingStainMudLow,
             knnData: [1],
-            notWith: ['paperBag', 'paperBagCrumpled'],
+            weight: 0.6,
+            notWith: NO_MUD,
+          },
+          mudMiddle: {
+            src: recyclingStainMudMiddle,
+            knnData: [1],
+            weight: 0.6,
+            notWith: NO_MUD,
+          },
+          mudHigh: {
+            src: recyclingStainMudHigh,
+            knnData: [1],
+            weight: 0.6,
+            notWith: NO_MUD,
+          },
+          mudLeft: {
+            src: recyclingStainMudLeft,
+            knnData: [1],
+            weight: 0.6,
+            notWith: NO_MUD,
+          },
+          mudRight: {
+            src: recyclingStainMudRight,
+            knnData: [1],
+            weight: 0.6,
+            notWith: NO_MUD,
           },
         },
       },

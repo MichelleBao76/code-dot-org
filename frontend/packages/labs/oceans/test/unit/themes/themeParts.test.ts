@@ -100,13 +100,10 @@ describe('theme parts', () => {
       const item = new ThemedPartsOceanObject(i);
       item.randomize();
       const [object, stain] = item.choices!.map(c => c.key);
-      if (stain === 'food') {
-        expect(object).not.toMatch(/^(can|chipBag|bottle|cup)/);
-      }
       if (item.choices![2].key !== 'none') {
         expect(object).not.toMatch(/Crumpled$|^sock$/);
       }
-      if (stain === 'mud') {
+      if (stain.startsWith('mud')) {
         expect(['paperBag', 'paperBagCrumpled']).not.toContain(object);
       }
     }

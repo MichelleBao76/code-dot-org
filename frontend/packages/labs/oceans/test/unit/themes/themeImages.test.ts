@@ -14,8 +14,10 @@ import I18n from '../../../src/oceans/i18n';
 import guidesHoc from '../../../src/oceans/models/guidesHoc';
 import {
   FishOceanObject,
+  loadAllSeaCreatureImages,
   loadAllTrashImages,
   loadAllYesItemImages,
+  SeaCreatureOceanObject,
   ThemedYesOceanObject,
   themeHasYesImages,
   TrashOceanObject,
@@ -104,6 +106,19 @@ describe('theme images in the game', () => {
     ]).toContain(item.altText);
   });
 
+  it('replaces sea creatures with the theme belongs images', async () => {
+    for (const id of THEMED) {
+      useTheme(id);
+      setState({appMode: AppMode.CreaturesVTrash, loadCreatureImages: true});
+      await loadAllSeaCreatureImages();
+      const item = new SeaCreatureOceanObject(1);
+      item.randomize();
+      expect(THEME_IMAGES[id].images?.belongsItems?.length).toBeGreaterThan(0);
+      expect(item.altText).toBeTruthy();
+      expect(item.altText).not.toMatch(/sea|ocean|crab|octopus|starfish/i);
+    }
+  });
+
   it('uses the theme background and classroom', () => {
     useTheme('recycling');
     const {background, classroom} = resolveTheme('recycling').images;
@@ -136,6 +151,29 @@ describe('theme text', () => {
 
     I18n.initI18n({}, {});
     expect(I18n.t('isThisAFish')).toBe('Is this a fish?');
+  });
+
+  it('themes every Creatures line', () => {
+    for (const id of THEMED) {
+      for (const key of [
+        'doesThisBelongInWater',
+        'waterCreature',
+        'creaturesvtrashdemo-predicting-init1',
+        'creaturesvtrashdemo-predicting-init2',
+        'creaturesvtrashdemo-predicting-init3',
+        'creaturesvtrashdemo-predicting-pause1',
+        'creaturesvtrashdemo-predicting-pause2',
+        'creaturesvtrash-training-init1',
+        'creaturesvtrash-training-init2',
+        'creaturesvtrash-training-init4',
+        'creaturesvtrash-training-init5',
+        'creaturesvtrash-predicting-init1',
+        'creaturesvtrash-pond-init1',
+      ]) {
+        expect(THEME_TEXT[id][key]).toBeTruthy();
+        expect(THEME_TEXT[id][key]).not.toMatch(/ocean|fish|water|sea/i);
+      }
+    }
   });
 
   it('replaces both ocean facts in every theme', () => {

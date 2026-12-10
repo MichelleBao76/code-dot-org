@@ -42,7 +42,7 @@ export const THEMES: Record<ThemeId, OceansTheme> = {
   weeds: {
     id: 'weeds',
     name: 'AI for Gardens (Weeds)',
-    modes: ['fishvtrash'],
+    modes: ['fishvtrash', 'creaturesvtrashdemo', 'creaturesvtrash'],
     colors: {
       primary: '#6aa84f',
       accent: '#3d7a35',
@@ -57,7 +57,7 @@ export const THEMES: Record<ThemeId, OceansTheme> = {
   recycling: {
     id: 'recycling',
     name: 'AI for Recycling',
-    modes: ['fishvtrash'],
+    modes: ['fishvtrash', 'creaturesvtrashdemo', 'creaturesvtrash'],
     colors: {
       primary: '#2f8fd6',
       accent: '#3aa865',
@@ -76,7 +76,7 @@ export const THEMES: Record<ThemeId, OceansTheme> = {
   wheat: {
     id: 'wheat',
     name: 'AI for Farms (Wheat)',
-    modes: ['fishvtrash'],
+    modes: ['fishvtrash', 'creaturesvtrashdemo', 'creaturesvtrash'],
     colors: {
       primary: '#d9a22e',
       accent: '#8a5a2e',

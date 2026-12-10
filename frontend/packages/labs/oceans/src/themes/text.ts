@@ -13,6 +13,18 @@
 //   (little seed canary grass): mimics wheat, 15-40% or more yield loss.
 //   https://pib.gov.in/FactsheetDetails.aspx?Id=148774
 //   https://epubs.icar.org.in/index.php/IndFarm/article/download/111438/43674/289729
+// Creatures modes:
+// - Garden pests: Oerke (2006, above): animal pests 18% potential loss;
+//   UC IPM (Pests in the Urban Landscape): aphid feeding can transmit viruses
+//   from plant to plant. https://ucanr.edu/node/103920
+// - Composting: US EPA, Composting (food is the most common material sent to
+//   landfills, 24.1% of municipal solid waste; composting returns nutrients
+//   to the soil). https://www.epa.gov/sustainable-management-food/composting
+// - Wheat field life: Penn State Extension, Earthworms (burrows improve water
+//   infiltration and soil aeration) https://extension.psu.edu/earthworms ;
+//   NDSU Extension E2013 (an adult lady beetle eats about 100-300 aphids a
+//   day) https://www.ndsu.edu/agriculture/node/2129 ; Oklahoma State
+//   Extension (lady beetles in wheat fields prey mainly on aphids).
 
 export const THEME_TEXT: Record<string, Record<string, string>> = {
   weeds: {
@@ -34,6 +46,30 @@ export const THEME_TEXT: Record<string, Record<string, string>> = {
       'Based on your training, here are some plants that A.I. identified as “weed”.  How did A.I. do?',
     'fishvtrash-pond-recall':
       'Click here to switch between plants identified as “weed” and “not weed”.',
+    waterCreature: 'Remove',
+    doesThisBelongInWater: 'Should this be removed from the garden?',
+    'creaturesvtrashdemo-predicting-init1':
+      'So far, we trained A.I. to identify plants as either “weed” or “not weed”.',
+    'creaturesvtrashdemo-predicting-init2':
+      'What if this training data was used to decide what to remove from the garden?',
+    'creaturesvtrashdemo-predicting-init3':
+      'What would happen to garden pests like aphids and slugs?  Does our training approach cause unintended consequences?',
+    'creaturesvtrashdemo-predicting-pause1':
+      'Did you notice that A.I. identified some garden pests as “not weed”?',
+    'creaturesvtrashdemo-predicting-pause2':
+      'While these pests are not weeds, they still damage garden plants.',
+    'creaturesvtrash-training-init1':
+      'Let’s teach A.I. to learn what should be removed from the garden.',
+    'creaturesvtrash-training-init2':
+      'As aphids feed, they can spread viruses from one plant to another.',
+    'creaturesvtrash-training-init4':
+      'Left uncontrolled, insects and other animal pests could cost about 18% of the world’s crop harvests.',
+    'creaturesvtrash-training-init5':
+      'Keep training to teach A.I. what should be removed from the garden.',
+    'creaturesvtrash-predicting-init1':
+      'Do you think A.I. will now do a better job finding what should be removed from the garden?  Let’s watch.',
+    'creaturesvtrash-pond-init1':
+      'Based on your training, here are some things that A.I. identified as “remove from the garden”.  How did A.I. do?',
   },
   recycling: {
     fish: 'Recyclable',
@@ -54,6 +90,30 @@ export const THEME_TEXT: Record<string, Record<string, string>> = {
       'Based on your training, here are some objects that A.I. identified as “recyclable”.  How did A.I. do?',
     'fishvtrash-pond-recall':
       'Click here to switch between objects identified as “recyclable” and “not recyclable”.',
+    waterCreature: 'Recycle or compost',
+    doesThisBelongInWater: 'Can this be recycled or composted?',
+    'creaturesvtrashdemo-predicting-init1':
+      'So far, we trained A.I. to identify objects as either “recyclable” or “not recyclable”.',
+    'creaturesvtrashdemo-predicting-init2':
+      'What if this training data was used to decide what goes to the landfill?',
+    'creaturesvtrashdemo-predicting-init3':
+      'What would happen to food scraps and yard waste?  Does our training approach cause unintended consequences?',
+    'creaturesvtrashdemo-predicting-pause1':
+      'Did you notice that A.I. identified food scraps and leaves as “not recyclable”?',
+    'creaturesvtrashdemo-predicting-pause2':
+      'While these can’t be recycled, they can be composted instead of sent to the landfill.',
+    'creaturesvtrash-training-init1':
+      'Let’s teach A.I. to learn which objects can be recycled or composted.',
+    'creaturesvtrash-training-init2':
+      'Composting turns food scraps and yard waste into compost, which returns nutrients to the soil and helps plants grow.',
+    'creaturesvtrash-training-init4':
+      'Food is the most common material sent to landfills in the United States: about 24% of what ends up there.',
+    'creaturesvtrash-training-init5':
+      'Keep training to teach A.I. what can be recycled or composted.',
+    'creaturesvtrash-predicting-init1':
+      'Do you think A.I. will now do a better job finding what can be recycled or composted?  Let’s watch.',
+    'creaturesvtrash-pond-init1':
+      'Based on your training, here are some objects that A.I. identified as “recycle or compost”.  How did A.I. do?',
   },
   wheat: {
     fish: 'Wheat',
@@ -74,5 +134,29 @@ export const THEME_TEXT: Record<string, Record<string, string>> = {
       'Based on your training, here are some plants that A.I. identified as “wheat”.  How did A.I. do?',
     'fishvtrash-pond-recall':
       'Click here to switch between plants identified as “wheat” and “not wheat”.',
+    waterCreature: 'Belongs in the field',
+    doesThisBelongInWater: 'Does this belong in the wheat field?',
+    'creaturesvtrashdemo-predicting-init1':
+      'So far, we trained A.I. to identify plants as either “wheat” or “not wheat”.',
+    'creaturesvtrashdemo-predicting-init2':
+      'What if this training data was used to decide what belongs in the wheat field?',
+    'creaturesvtrashdemo-predicting-init3':
+      'What would happen to earthworms, ladybugs, and other helpful field life?  Does our training approach cause unintended consequences?',
+    'creaturesvtrashdemo-predicting-pause1':
+      'Did you notice that A.I. identified some helpful field life as “not wheat”?',
+    'creaturesvtrashdemo-predicting-pause2':
+      'While these are not wheat, they help the field and belong there.',
+    'creaturesvtrash-training-init1':
+      'Let’s teach A.I. to learn what belongs in the wheat field.',
+    'creaturesvtrash-training-init2':
+      'Earthworm tunnels help rain soak into the soil and bring air to plant roots.',
+    'creaturesvtrash-training-init4':
+      'Ladybugs eat aphids, a common wheat pest.  One adult ladybug can eat about 100 to 300 aphids a day.',
+    'creaturesvtrash-training-init5':
+      'Keep training to teach A.I. what belongs in the wheat field.',
+    'creaturesvtrash-predicting-init1':
+      'Do you think A.I. will now do a better job identifying what belongs in the wheat field?  Let’s watch.',
+    'creaturesvtrash-pond-init1':
+      'Based on your training, here are some things that A.I. identified as “belongs in the field”.  How did A.I. do?',
   },
 };

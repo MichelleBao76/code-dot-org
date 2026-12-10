@@ -24,9 +24,18 @@ Oceans version.
 | `recycling` | Can this be recycled? | Bottle, can, cardboard, … | Banana peel, battery, coffee cup, … |
 | `wheat`     | Is this wheat?        | Wheat stalks and a sheaf  | Canary grass, wild oat, mustard, …  |
 
-Weeds, Recycling and Wheat support the Fish vs Trash (classify) mode only.
-Fish Short and Fish Long stay Oceans-only: their models use fish-part
-feature data, not whole images.
+Weeds, Recycling and Wheat support Fish vs Trash (classify), Creatures vs
+Trash and the Creatures demo. Fish Short and Fish Long stay Oceans-only:
+their models use fish-part feature data, not whole images.
+
+In the Creatures modes, `belongsItems` replace the sea creatures: things
+that are not "yes" items but still count as "yes" for the Creatures question.
+
+| ID          | Creatures question                      | `belongsItems`                     |
+| ----------- | --------------------------------------- | ---------------------------------- |
+| `weeds`     | Should this be removed from the garden? | Aphid, slug, caterpillar           |
+| `recycling` | Can this be recycled or composted?      | Banana peel, apple core, leaves, … |
+| `wheat`     | Does this belong in the wheat field?    | Earthworm, ladybug, spider         |
 
 The theme art is placeholder SVG. Replace a file with the same name to swap
 in final art. Facts in `text.ts` list their sources at the top of the file;

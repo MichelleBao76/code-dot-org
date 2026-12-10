@@ -15,7 +15,6 @@ import recyclingPaperbagCrumpled from '@/assets/themes/recycling/parts/paperbag-
 import recyclingPaperbag from '@/assets/themes/recycling/parts/paperbag.svg';
 import recyclingRip from '@/assets/themes/recycling/parts/rip.svg';
 import recyclingSock from '@/assets/themes/recycling/parts/sock.svg';
-import recyclingStainFood from '@/assets/themes/recycling/parts/stain-food.svg';
 import recyclingStainMud from '@/assets/themes/recycling/parts/stain-mud.svg';
 import weedsCenterBig from '@/assets/themes/weeds/parts/center-big.svg';
 import weedsCenterDot from '@/assets/themes/weeds/parts/center-dot.svg';
@@ -60,19 +59,9 @@ import type {ThemeParts} from './types';
  * Options marked `exclusions: ['short']` are left out of Fish Short
  * so its words (3 colours, 3 shapes) stay clear.
  */
-/** Items a red food stain would be hard to see on or would look wrong on. */
-const FOOD_HIDDEN_ON = [
-  'can',
-  'canCrumpled',
-  'chipBag',
-  'bottle',
-  'bottleCrumpled',
-  'cup',
-  'cupCrumpled',
-];
-
-/** Recycling's crumpled items, which never also get torn. */
-const CRUMPLED = [
+/** Items that never get torn: crumpled ones and the sock. */
+const NO_TEARS = [
+  'sock',
   'bottleCrumpled',
   'canCrumpled',
   'cartonCrumpled',
@@ -215,8 +204,8 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
     // Everyday objects in the flat style of the Oceans trash, smooth or
     // crumpled, that can be stained or torn. The Fish Short words (clean,
     // stained, crumpled, smooth, torn, transparent) each match something
-    // drawn. Objects keep their own colours; stains never go on an object of
-    // the same colour (notWith).
+    // drawn. Objects keep their own colours; the only stain is mud, never on
+    // the brown paper bag (notWith).
     slots: [
       {
         // knnData: [see-through, crumpled]
@@ -249,21 +238,16 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
         },
       },
       {
-        // knnData: [stained, muddy, food]
+        // Mud only. knnData: [stained]
         partType: 'stains',
         tint: 'none',
         blend: 'clip',
         options: {
-          none: {src: '', knnData: [0, 0, 0], weight: 3},
+          none: {src: '', knnData: [0], weight: 3},
           mud: {
             src: recyclingStainMud,
-            knnData: [1, 1, 0],
+            knnData: [1],
             notWith: ['paperBag', 'paperBagCrumpled'],
-          },
-          food: {
-            src: recyclingStainFood,
-            knnData: [1, 0, 1],
-            notWith: FOOD_HIDDEN_ON,
           },
         },
       },
@@ -274,9 +258,10 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
         blend: 'cut',
         options: {
           none: {src: '', knnData: [0, 0], weight: 3},
-          // Only smooth items get torn, so nothing is too damaged to recognise.
-          rip: {src: recyclingRip, knnData: [1, 0], notWith: CRUMPLED},
-          hole: {src: recyclingHole, knnData: [1, 1], notWith: CRUMPLED},
+          // Only smooth items get torn (never the sock), so nothing is too damaged
+          // to recognise.
+          rip: {src: recyclingRip, knnData: [1, 0], notWith: NO_TEARS},
+          hole: {src: recyclingHole, knnData: [1, 1], notWith: NO_TEARS},
         },
       },
     ],

@@ -80,8 +80,7 @@ keyed by theme ID):
 
 Each theme also has its own Fish Long words (e.g. Recycling: grimy, intact,
 reusable). Recycling's words describe what is drawn: every item is an
-everyday object, smooth or crumpled, that may carry mud, food or grime and
-may be torn. Its items keep their own colours, so it has no palette.
+everyday object, smooth or crumpled, that may be muddy and may be torn. Its items keep their own colours, so it has no palette.
 
 How parts work (`src/oceans/themeParts.ts`):
 

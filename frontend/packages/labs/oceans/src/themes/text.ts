@@ -285,7 +285,7 @@ export const THEME_TEXT: Record<string, Record<string, string>> = {
     'word-green': 'Green',
     'word-brown': 'Brown',
     'word-fuzzy': 'Fuzzy',
-    'word-wavy': 'Wavy',
+    'word-droopy': 'Droopy',
     'word-straight': 'Straight',
     'word-healthy': 'Healthy',
     'word-strong': 'Strong',

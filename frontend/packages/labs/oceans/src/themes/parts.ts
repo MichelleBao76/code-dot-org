@@ -279,8 +279,8 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
     },
   },
   wheat: {
-    // Bold, easy-to-tell-apart shapes: fuzzy (long bristles) or smooth
-    // heads, straight or wavy stalks. Fish Short leaves out the extra shapes.
+    // Shapes a child can see: fuzzy (bristly) or smooth heads, straight or
+    // droopy stalks. Fish Short leaves out the extra shapes.
     slots: [
       {
         // knnData: [leaf count, droop]
@@ -306,12 +306,12 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
             src: wheatStalkWavy,
             knnData: [78, 1, 0],
             anchors: {head: [150, 118, 0]},
+            exclusions: ['short'],
           },
           droopy: {
             src: wheatStalkDroopy,
             knnData: [90, 0, 2],
             anchors: {head: [230, 92, 165]},
-            exclusions: ['short'],
           },
           leaning: {
             src: wheatStalkLeaning,
@@ -328,16 +328,16 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
         attachTo: 'head',
         origin: [150, 120],
         options: {
-          fuzzy: {src: wheatHeadFuzzy, knnData: [25, 26, 4]},
-          smooth: {src: wheatHeadSmooth, knnData: [26, 0, 4]},
+          fuzzy: {src: wheatHeadFuzzy, knnData: [12, 26, 6]},
+          smooth: {src: wheatHeadSmooth, knnData: [12, 0, 6]},
           chunky: {
             src: wheatHeadChunky,
-            knnData: [36, 0, 3],
+            knnData: [17, 0, 5],
             exclusions: ['short'],
           },
           skinny: {
             src: wheatHeadSkinny,
-            knnData: [13, 10, 6],
+            knnData: [8, 8, 7],
             exclusions: ['short'],
           },
         },
@@ -358,7 +358,7 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
     words: {
       short: [
         ['word-golden', 'word-green', 'word-brown'],
-        ['word-fuzzy', 'word-wavy', 'word-straight'],
+        ['word-fuzzy', 'word-droopy', 'word-straight'],
       ],
       long: [
         [

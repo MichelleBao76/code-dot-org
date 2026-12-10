@@ -76,7 +76,7 @@ keyed by theme ID):
 | ----------- | ----------------------------------------- | ---------------------------------------------------- |
 | `weeds`     | Leaves, stem, flower, flower centre       | Yellow, purple, red / spiky, grassy, leafy           |
 | `recycling` | Item (smooth or crumpled), stains, damage | Clean, stained, crumpled / smooth, torn, transparent |
-| `wheat`     | Leaves, stalk, head                       | Golden, green, brown / fuzzy, wavy, straight         |
+| `wheat`     | Leaves, stalk, head                       | Golden, green, brown / fuzzy, droopy, straight       |
 
 Each theme also has its own Fish Long words (e.g. Recycling: grimy, intact,
 reusable). Recycling's words describe what is drawn: every item is an

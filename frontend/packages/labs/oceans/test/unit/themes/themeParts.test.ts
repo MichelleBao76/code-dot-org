@@ -94,20 +94,17 @@ describe('theme parts', () => {
     }
   });
 
-  it('never puts a stain on an object of the same colour', () => {
+  it('never puts a stain on a same-coloured object or tears a crumpled one', () => {
     useTheme('recycling', AppMode.FishLong);
     for (let i = 0; i < 300; i++) {
       const item = new ThemedPartsOceanObject(i);
       item.randomize();
       const [object, stain] = item.choices!.map(c => c.key);
       if (stain === 'food') {
-        expect([
-          'can',
-          'canCrumpled',
-          'carton',
-          'cartonCrumpled',
-          'chipBag',
-        ]).not.toContain(object);
+        expect(['can', 'canCrumpled', 'chipBag']).not.toContain(object);
+      }
+      if (item.choices![2].key !== 'none') {
+        expect(object).not.toMatch(/Crumpled$/);
       }
       if (stain === 'mud') {
         expect(['paperBag', 'paperBagCrumpled']).not.toContain(object);

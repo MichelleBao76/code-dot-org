@@ -61,6 +61,16 @@ import type {ThemeParts} from './types';
  * Options marked `exclusions: ['short']` are left out of Fish Short
  * so its words (3 colours, 3 shapes) stay clear.
  */
+/** Recycling's crumpled items, which never also get torn. */
+const CRUMPLED = [
+  'bottleCrumpled',
+  'canCrumpled',
+  'cartonCrumpled',
+  'paperBagCrumpled',
+  'cupCrumpled',
+  'newspaperCrumpled',
+];
+
 export const THEME_PARTS: Record<string, ThemeParts> = {
   weeds: {
     slots: [
@@ -243,13 +253,7 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
           food: {
             src: recyclingStainFood,
             knnData: [1, 0, 1],
-            notWith: [
-              'can',
-              'canCrumpled',
-              'carton',
-              'cartonCrumpled',
-              'chipBag',
-            ],
+            notWith: ['can', 'canCrumpled', 'chipBag'],
           },
           grime: {
             src: recyclingStainGrime,
@@ -265,8 +269,9 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
         blend: 'cut',
         options: {
           none: {src: '', knnData: [0, 0], weight: 3},
-          rip: {src: recyclingRip, knnData: [1, 0]},
-          hole: {src: recyclingHole, knnData: [1, 1]},
+          // Only smooth items get torn, so nothing is too damaged to recognise.
+          rip: {src: recyclingRip, knnData: [1, 0], notWith: CRUMPLED},
+          hole: {src: recyclingHole, knnData: [1, 1], notWith: CRUMPLED},
         },
       },
     ],

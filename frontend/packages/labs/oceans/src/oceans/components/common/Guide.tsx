@@ -466,7 +466,11 @@ class Guide extends React.Component<Record<string, never>> {
       <div>
         {currentGuide && currentGuide.image && (
           <img
-            src={currentGuide.image}
+            src={
+              (currentGuide.imageRole &&
+                getState().theme?.images?.guide?.[currentGuide.imageRole]) ||
+              currentGuide.image
+            }
             className="ocean-guide__image"
             style={imageStyle}
             alt=""

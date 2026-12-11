@@ -16,6 +16,7 @@ export interface PreparedPartOption {
   anchors: Record<string, [number, number] | [number, number, number]>;
   weight: number;
   notWith: string[];
+  onlyWith: string[];
   exclusions: string[];
 }
 
@@ -87,6 +88,7 @@ const prepareSlot = (slot: ThemePartSlot): PreparedPartSlot => {
         anchors: option.anchors ?? {},
         weight: option.weight ?? 1,
         notWith: option.notWith ?? [],
+        onlyWith: option.onlyWith ?? [],
         exclusions: option.exclusions ?? [],
       };
     }),
@@ -252,7 +254,10 @@ export class ThemedPartsOceanObject extends OceanObject {
       const chosen: string[] = [];
       this.choices = this.parts.slots.map(({options}) => {
         const allowed = options.filter(
-          o => !o.notWith.some(key => chosen.includes(key)),
+          o =>
+            !o.notWith.some(key => chosen.includes(key)) &&
+            (o.onlyWith.length === 0 ||
+              o.onlyWith.some(key => chosen.includes(key))),
         );
         const option = pickWeighted(allowed.length ? allowed : options);
         chosen.push(option.key);

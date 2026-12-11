@@ -80,7 +80,7 @@ keyed by theme ID):
 
 Each theme also has its own Fish Long words (e.g. Recycling: grimy, intact,
 reusable). Recycling's words describe what is drawn: every item is an
-everyday object, smooth or crumpled, that may be muddy and may be torn. Its items keep their own colours, so it has no palette.
+everyday object, smooth or crumpled, that may be muddy (the newspaper may be grimy instead), and paper and plastic items may be torn. Its items keep their own colours, so it has no palette.
 
 How parts work (`src/oceans/themeParts.ts`):
 
@@ -96,6 +96,8 @@ How parts work (`src/oceans/themeParts.ts`):
   item); `blend: 'cut'` cuts its shape out (a torn-off piece).
 - An anchor's optional third value turns the attached part (a wheat head
   follows a drooping stalk).
+- `notWith` / `onlyWith` keep an option away from, or only with, options of
+  earlier slots (no mud on the brown paper bag; grime only on the newspaper).
 - `weight` makes an option come up more often; `src: ''` draws nothing
   (e.g. "no stain").
 - `colors: {}` means no tinting; colour is then not something A.I. learns.

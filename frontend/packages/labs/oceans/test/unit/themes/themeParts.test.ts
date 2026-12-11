@@ -94,14 +94,17 @@ describe('theme parts', () => {
     }
   });
 
-  it('never puts mud on the paper bag or tears a crumpled item or the sock', () => {
+  it('keeps mud off the paper bag, grime on the newspaper and tears on paper and plastic', () => {
     useTheme('recycling', AppMode.FishLong);
     for (let i = 0; i < 300; i++) {
       const item = new ThemedPartsOceanObject(i);
       item.randomize();
       const [object, stain] = item.choices!.map(c => c.key);
       if (item.choices![2].key !== 'none') {
-        expect(object).not.toMatch(/Crumpled$|^sock$/);
+        expect(object).toMatch(/^(newspaper|paperBag|plasticBag|chipBag)/);
+      }
+      if (stain === 'grime') {
+        expect(object).toMatch(/^newspaper/);
       }
       if (stain.startsWith('mud')) {
         expect(['paperBag', 'paperBagCrumpled']).not.toContain(object);

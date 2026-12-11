@@ -27,6 +27,11 @@ export interface ThemePartOption {
    * red food stain is never put on a red can, where it would be hard to see.
    */
   notWith?: string[];
+  /**
+   * Option keys from earlier slots this option needs one of, e.g. grey
+   * grime only on the newspaper.
+   */
+  onlyWith?: string[];
   /** Leave this option out of these modes. */
   exclusions?: AppModeValue[];
 }

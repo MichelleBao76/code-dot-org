@@ -229,9 +229,9 @@ export const validateTheme = (theme: OceansTheme): string[] => {
     const earlierKeys = new Set<string>();
     theme.parts.slots.forEach(slot => {
       Object.values(slot.options).forEach(option =>
-        (option.notWith ?? []).forEach(key => {
+        [...(option.notWith ?? []), ...(option.onlyWith ?? [])].forEach(key => {
           if (!earlierKeys.has(key))
-            errors.push(`parts notWith ${key} is not an earlier option`);
+            errors.push(`parts option ${key} is not an earlier option`);
         }),
       );
       Object.keys(slot.options).forEach(key => earlierKeys.add(key));

@@ -7,19 +7,22 @@ import recyclingCarton from '@/assets/themes/recycling/parts/carton.svg';
 import recyclingChipbag from '@/assets/themes/recycling/parts/chipbag.svg';
 import recyclingCupCrumpled from '@/assets/themes/recycling/parts/cup-crumpled.svg';
 import recyclingCup from '@/assets/themes/recycling/parts/cup.svg';
-import recyclingHole from '@/assets/themes/recycling/parts/hole.svg';
 import recyclingJar from '@/assets/themes/recycling/parts/jar.svg';
 import recyclingNewspaperCrumpled from '@/assets/themes/recycling/parts/newspaper-crumpled.svg';
 import recyclingNewspaper from '@/assets/themes/recycling/parts/newspaper.svg';
 import recyclingPaperbagCrumpled from '@/assets/themes/recycling/parts/paperbag-crumpled.svg';
 import recyclingPaperbag from '@/assets/themes/recycling/parts/paperbag.svg';
-import recyclingRip from '@/assets/themes/recycling/parts/rip.svg';
+import recyclingPlasticbagCrumpled from '@/assets/themes/recycling/parts/plasticbag-crumpled.svg';
+import recyclingPlasticbag from '@/assets/themes/recycling/parts/plasticbag.svg';
 import recyclingSock from '@/assets/themes/recycling/parts/sock.svg';
+import recyclingStainGrime from '@/assets/themes/recycling/parts/stain-grime.svg';
 import recyclingStainMudHigh from '@/assets/themes/recycling/parts/stain-mud-high.svg';
 import recyclingStainMudLeft from '@/assets/themes/recycling/parts/stain-mud-left.svg';
 import recyclingStainMudLow from '@/assets/themes/recycling/parts/stain-mud-low.svg';
 import recyclingStainMudMiddle from '@/assets/themes/recycling/parts/stain-mud-middle.svg';
 import recyclingStainMudRight from '@/assets/themes/recycling/parts/stain-mud-right.svg';
+import recyclingTearSide from '@/assets/themes/recycling/parts/tear-side.svg';
+import recyclingTearTop from '@/assets/themes/recycling/parts/tear-top.svg';
 import weedsCenterBig from '@/assets/themes/weeds/parts/center-big.svg';
 import weedsCenterDot from '@/assets/themes/weeds/parts/center-dot.svg';
 import weedsCenterStamens from '@/assets/themes/weeds/parts/center-stamens.svg';
@@ -66,16 +69,19 @@ import type {ThemeParts} from './types';
 /** Mud would be hard to see on the brown paper bag. */
 const NO_MUD = ['paperBag', 'paperBagCrumpled'];
 
-/** Items that never get torn: crumpled ones and the sock. */
-const NO_TEARS = [
-  'sock',
-  'bottleCrumpled',
-  'canCrumpled',
-  'cartonCrumpled',
-  'paperBagCrumpled',
-  'cupCrumpled',
+/** Paper and plastic items, the only ones that get torn. */
+const TEARABLE = [
+  'newspaper',
   'newspaperCrumpled',
+  'paperBag',
+  'paperBagCrumpled',
+  'plasticBag',
+  'plasticBagCrumpled',
+  'chipBag',
 ];
+
+/** Grey grime only shows up on the newspaper. */
+const NEWSPAPER = ['newspaper', 'newspaperCrumpled'];
 
 export const THEME_PARTS: Record<string, ThemeParts> = {
   weeds: {
@@ -242,6 +248,12 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
           },
           newspaper: {src: recyclingNewspaper, knnData: [0, 0]},
           newspaperCrumpled: {src: recyclingNewspaperCrumpled, knnData: [0, 1]},
+          // A thin plastic bag is partly see-through.
+          plasticBag: {src: recyclingPlasticbag, knnData: [0.5, 0]},
+          plasticBagCrumpled: {
+            src: recyclingPlasticbagCrumpled,
+            knnData: [0.5, 1],
+          },
         },
       },
       {
@@ -281,19 +293,24 @@ export const THEME_PARTS: Record<string, ThemeParts> = {
             weight: 0.6,
             notWith: NO_MUD,
           },
+          grime: {
+            src: recyclingStainGrime,
+            knnData: [1],
+            onlyWith: NEWSPAPER,
+          },
         },
       },
       {
-        // knnData: [torn, hole]
+        // knnData: [torn]
         partType: 'damage',
         tint: 'none',
         blend: 'cut',
         options: {
-          none: {src: '', knnData: [0, 0], weight: 3},
-          // Only smooth items get torn (never the sock), so nothing is too damaged
-          // to recognise.
-          rip: {src: recyclingRip, knnData: [1, 0], notWith: NO_TEARS},
-          hole: {src: recyclingHole, knnData: [1, 1], notWith: NO_TEARS},
+          none: {src: '', knnData: [0], weight: 2},
+          // A ragged tear from the top edge or the side, only on paper and
+          // plastic items.
+          tearTop: {src: recyclingTearTop, knnData: [1], onlyWith: TEARABLE},
+          tearSide: {src: recyclingTearSide, knnData: [1], onlyWith: TEARABLE},
         },
       },
     ],

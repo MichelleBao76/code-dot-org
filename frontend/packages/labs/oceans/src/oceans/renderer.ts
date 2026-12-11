@@ -37,15 +37,22 @@ import {
   loadAllFishPartImages,
   loadAllSeaCreatureImages,
   loadAllTrashImages,
+  loadAllYesItemImages,
   initMobilenet,
   FishOceanObject,
   OceanObject,
   SeaCreatureOceanObject,
+  ThemedYesOceanObject,
 } from './OceanObject';
 import {getState, setState} from './state';
 import type {State} from './state';
 import colors from './styles/colors';
 import {isFreezeActive} from './testHooks';
+import {
+  activeThemeParts,
+  loadThemePartImages,
+  ThemedPartsOceanObject,
+} from './themeParts';
 
 /** Previous render state, used to detect mode changes. */
 let prevState: Partial<State> = {};
@@ -97,9 +104,11 @@ export const initRenderer = (): Promise<void[]> => {
   canvasCache = new CanvasCache();
   const promises: Promise<void>[] = [];
   promises.push(loadAllFishPartImages());
+  promises.push(loadThemePartImages());
   if (getState().loadTrashImages) {
     promises.push(loadAllTrashImages());
     promises.push(loadAllSeaCreatureImages());
+    promises.push(loadAllYesItemImages());
     promises.push(initMobilenet());
   }
   promises.push(loadAllBotImages());
@@ -476,7 +485,10 @@ const drawMovingFish = (state: State): void => {
             state.isRunning &&
             state.appMode === AppMode.CreaturesVTrashDemo
           ) {
-            if (fish instanceof FishOceanObject) {
+            if (
+              fish instanceof FishOceanObject ||
+              fish instanceof ThemedYesOceanObject
+            ) {
               result.predictedClassId = 0;
             } else if (fish instanceof SeaCreatureOceanObject) {
               result.predictedClassId = 1;
@@ -695,7 +707,12 @@ const drawWordFishImages = (): void => {
         fish.xy!.x > constants.canvasWidth + constants.fishCanvasWidth ||
         fish.xy!.x < -constants.fishCanvasWidth)
     ) {
-      const newFish = new FishOceanObject(fishCount, possibleFishComponents);
+      const themeParts = activeThemeParts();
+      const newFish = (
+        themeParts
+          ? new ThemedPartsOceanObject(fishCount, themeParts)
+          : new FishOceanObject(fishCount, possibleFishComponents)
+      ) as FishOceanObject;
       fishCount++;
       newFish.randomize();
       const y = lane * constants.fishCanvasHeight * fishScale;

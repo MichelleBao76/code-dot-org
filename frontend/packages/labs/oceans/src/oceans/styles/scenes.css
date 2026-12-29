@@ -236,6 +236,17 @@
   color: var(--ocean-color-white);
 }
 
+/* Themes with light skies: dark panel behind the question, like guide text. */
+.ocean-words__text--panel {
+  width: fit-content;
+  max-width: 70%;
+  margin: 20px auto 0;
+  padding: 6px 16px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+}
+
 .ocean-word-button--2col {
   width: 20%;
   margin-left: 14%;

@@ -5,9 +5,12 @@ import {
   FishOceanObject,
   OceanObject,
   SeaCreatureOceanObject,
+  ThemedYesOceanObject,
   TrashOceanObject,
+  themeHasYesImages,
 } from '../oceans/OceanObject';
 import {getState} from '../oceans/state';
+import {activeThemeParts, ThemedPartsOceanObject} from '../oceans/themeParts';
 
 import {fishData} from './fishData';
 
@@ -38,9 +41,22 @@ export const generateOcean = (
   const possibleObjects: Array<
     new (id: number, ...args: unknown[]) => OceanObject
   > = [];
-  if (loadFish) {
+  const themeParts = activeThemeParts();
+  if (loadFish && themeParts) {
+    // Fish Short / Long in a theme with parts: items built from theme parts.
     possibleObjects.push(
-      FishOceanObject as unknown as new (
+      ThemedPartsOceanObject as unknown as new (
+        id: number,
+        ...args: unknown[]
+      ) => OceanObject,
+    );
+  } else if (loadFish) {
+    // A theme with its own "yes" images (e.g. birds) uses those instead of
+    // fish assembled from parts.
+    possibleObjects.push(
+      (themeHasYesImages()
+        ? ThemedYesOceanObject
+        : FishOceanObject) as unknown as new (
         id: number,
         ...args: unknown[]
       ) => OceanObject,
@@ -86,8 +102,11 @@ export const generateOcean = (
   for (let i = idStart; i < numFish + idStart; ++i) {
     const object = new possibleObjects[i % possibleObjects.length](
       i,
-      possibleFishComponents,
+      themeParts ?? possibleFishComponents,
     );
+    if (object instanceof ThemedPartsOceanObject) {
+      object.setPrimaryColor(i);
+    }
     if (object instanceof FishOceanObject) {
       // For each of these components, use the next variation on the list.
       // Reshuffle the list if we've reached the end to avoid any regularity.

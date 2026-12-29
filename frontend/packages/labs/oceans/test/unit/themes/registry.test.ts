@@ -4,6 +4,7 @@ import {
   contrastRatio,
   isThemeModeSupported,
   resolveTheme,
+  THEMES,
   themeRegistry,
   validateTheme,
 } from '../../../src/themes/registry';
@@ -14,7 +15,7 @@ describe('theme registry', () => {
       const resolved = resolveTheme(theme.id);
       expect(resolved.id).toBe(theme.id);
       expect(resolved.colors.primary).toMatch(/^#[\da-f]{6}$/i);
-      expect(resolved.images.yesItems).toEqual([]);
+      expect(Array.isArray(resolved.images.yesItems)).toBe(true);
       expect(resolved.terms.place).toBeTruthy();
     });
   });
@@ -27,12 +28,19 @@ describe('theme registry', () => {
     expect(resolveTheme('missing').id).toBe('oceans');
   });
 
-  it('limits Rivers and Forests to image modes', () => {
-    for (const themeId of ['rivers', 'forests']) {
+  it('supports every mode for Weeds, Recycling and Wheat', () => {
+    for (const themeId of ['weeds', 'recycling', 'wheat']) {
       expect(isThemeModeSupported(themeId, 'fishvtrash')).toBe(true);
       expect(isThemeModeSupported(themeId, 'creaturesvtrash')).toBe(true);
-      expect(isThemeModeSupported(themeId, 'short')).toBe(false);
-      expect(isThemeModeSupported(themeId, 'long')).toBe(false);
+      expect(isThemeModeSupported(themeId, 'creaturesvtrashdemo')).toBe(true);
+      expect(isThemeModeSupported(themeId, 'short')).toBe(true);
+      expect(isThemeModeSupported(themeId, 'long')).toBe(true);
+    }
+  });
+
+  it('keys every theme by its own ID', () => {
+    for (const [key, theme] of Object.entries(THEMES)) {
+      expect(theme.id).toBe(key);
     }
   });
 });
@@ -59,14 +67,22 @@ describe('theme validation', () => {
       colors: {text: 'red', surface: '#ffffff'},
       altText: {},
     });
-    expect(errors).toContain('id must contain lowercase letters, numbers, or hyphens');
+    expect(errors).toContain(
+      'id must contain lowercase letters, numbers, or hyphens',
+    );
     expect(errors).toContain('colors.text must be a six-digit hex color');
-    expect(errors).toContain('text and surface colors must meet WCAG AA contrast (4.5:1)');
+    expect(errors).toContain(
+      'text and surface colors must meet WCAG AA contrast (4.5:1)',
+    );
     expect(errors).toContain('images.yesItems entry /yes.png needs altText');
   });
 
   it('rejects low contrast', () => {
-    expect(validateTheme({...validTheme, colors: {text: '#777777', surface: '#ffffff'}}))
-      .toContain('text and surface colors must meet WCAG AA contrast (4.5:1)');
+    expect(
+      validateTheme({
+        ...validTheme,
+        colors: {text: '#777777', surface: '#ffffff'},
+      }),
+    ).toContain('text and surface colors must meet WCAG AA contrast (4.5:1)');
   });
 });

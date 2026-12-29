@@ -70,7 +70,17 @@ class Words extends React.Component<Record<string, never>, WordsState> {
       throw `Could not find a set of choices in wordSet for appMode '${appMode}'`;
     }
 
-    const appModeWordSet = wordSet[appMode].choices;
+    // A theme with parts brings its own words (e.g. Wheat: golden, plump…).
+    const themeWords = getState().theme?.parts?.words;
+    const themeChoices =
+      appMode === AppMode.FishShort
+        ? themeWords?.short
+        : appMode === AppMode.FishLong
+          ? themeWords?.long
+          : undefined;
+    const appModeWordSet = (themeChoices ?? wordSet[appMode].choices).map(
+      col => [...col],
+    );
     const choices: string[] = [];
     let maxSize = 0;
     // Each subset represents a different column, so merge the subsets
@@ -126,7 +136,15 @@ class Words extends React.Component<Record<string, never>, WordsState> {
       <Body>
         <Content>
           {entry.textKey && (
-            <div className="ocean-words__text">{I18n.t(entry.textKey)} </div>
+            <div
+              className={
+                state.theme?.parts
+                  ? 'ocean-words__text ocean-words__text--panel'
+                  : 'ocean-words__text'
+              }
+            >
+              {I18n.t(entry.textKey)}{' '}
+            </div>
           )}
           {this.state.choices.map((item, itemIndex) => (
             <Button

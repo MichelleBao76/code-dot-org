@@ -141,6 +141,20 @@ class CourseVersionTest < ActiveSupport::TestCase
     assert_equal course_version, course_version.content_root.course_version
   end
 
+  test "assignment dropdown includes unit visibility and position in the selected course" do
+    @unit_in_course.update!(hide_within_course: true)
+    other_course = create(:unit_group)
+    visible_unit = create(:script)
+    create(:unit_group_unit, unit_group: other_course, script: visible_unit, position: 1)
+    create(:unit_group_unit, unit_group: @unit_group, script: visible_unit, position: 2)
+
+    units = @unit_group.reload.course_version.summarize_for_assignment_dropdown(@teacher, 'en-us')[1][:units]
+
+    assert units[@unit_in_course.id][:hide_within_course]
+    refute units[visible_unit.id][:hide_within_course]
+    assert_equal 2, units[visible_unit.id][:position]
+  end
+
   test "recommended? is false if course_version is not stable" do
     single_unit_course = create(:single_unit_course, :with_course_offering, published_state: Curriculum::SharedCourseConstants::PUBLISHED_STATE.beta, family_name: 'ss', version_year: '2050')
 
@@ -293,6 +307,24 @@ class CourseVersionTest < ActiveSupport::TestCase
     course_offering = create(:course_offering)
     assert_raises do
       CourseVersion.add_course_version(course_offering, course)
+    end
+  end
+
+  test "courses_for_unit_selector avoids N+1 queries" do
+    student_unit_ids = [
+      @unit_in_course.id,
+      @unit_teacher_to_students.id,
+      @pilot_unit.id,
+      @partner_unit.id,
+      @pilot_pl_unit.id,
+      @in_development_unit.id,
+      @beta_unit.id,
+      @unit_facilitator_to_teacher.id
+    ]
+
+    # This would take 50 queries without `includes`
+    assert_queries(33) do
+      CourseVersion.courses_for_unit_selector(student_unit_ids, @teacher)
     end
   end
 end

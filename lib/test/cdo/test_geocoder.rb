@@ -4,25 +4,6 @@ require 'cdo/geocoder'
 class GeocoderTest < Minitest::Test
   include SetupTest
 
-  def test_extract_address_candidate
-    # Too short or too few words — not a candidate.
-    assert_nil(Geocoder.extract_address_candidate(nil))
-    assert_nil(Geocoder.extract_address_candidate(''))
-    assert_nil(Geocoder.extract_address_candidate('15 seconds'))
-    # Trailing whitespace must not inflate the word/space count into a false positive.
-    assert_nil(Geocoder.extract_address_candidate('15 seconds '))
-    assert_nil(Geocoder.extract_address_candidate("15 seconds\t"))
-    # A real address candidate passes.
-    assert_equal('15 Main St', Geocoder.extract_address_candidate('15 Main St'))
-    assert_equal('15 Main St', Geocoder.extract_address_candidate('15 Main St '))
-  end
-
-  def test_finding_potential_addresses
-    # Guards: nil and empty string never reach the geocoder.
-    assert_nil(Geocoder.find_potential_street_address(nil))
-    assert_nil(Geocoder.find_potential_street_address(''))
-  end
-
   def test_with_errors
     Geocoder.stubs(:search)
     original_configuration = Geocoder::Configuration.instance
@@ -109,6 +90,22 @@ class GeocoderTest < Minitest::Test
     # This search resulted in a null context being returned in production
     location = Geocoder.search('Croatia').first
     assert_equal('HR', location.country_code)
+  end
+
+  # FreeGeoIP (used for IP lookups) returns the raw ISO 3166-2 subdivision code as the state code, which can be longer
+  # than two characters outside the US (e.g. 'ENG' for England). Columns like hoc_activity.state_code are two characters.
+  def test_two_letter_state_code
+    freegeoip_result = ->(region_code) {Geocoder::Result::Freegeoip.new('region_code' => region_code)}
+
+    assert_equal 'WA', Geocoder.two_letter_state_code(freegeoip_result.call('WA'))
+    assert_equal 'AN', Geocoder.two_letter_state_code(freegeoip_result.call('AN'))
+    assert_equal '', Geocoder.two_letter_state_code(freegeoip_result.call(''))
+    assert_nil Geocoder.two_letter_state_code(freegeoip_result.call(nil))
+    # Longer subdivision codes would not fit the column, and truncating them would store a wrong value.
+    assert_nil Geocoder.two_letter_state_code(freegeoip_result.call('ENG'))
+    assert_nil Geocoder.two_letter_state_code(freegeoip_result.call('SCT'))
+    # Results without a state code (e.g. the Sauce Labs override) are handled.
+    assert_nil Geocoder.two_letter_state_code(OpenStruct.new(country_code: 'US'))
   end
 
   def test_localhost_lookup

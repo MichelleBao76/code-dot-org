@@ -6,13 +6,14 @@
   "user_id": 1,
   "properties": {
     "encrypted": "false",
-    "show_correctness": true,
-    "reveal_answer_explanation": true,
-    "show_questions_after_submit": true,
+    "show_correctness": false,
+    "reveal_answer_explanation": false,
+    "show_questions_after_submit": false,
     "purpose": "exam",
     "allow_multiple_attempts": true
   },
   "published": true,
-  "audit_log": "[{\"changed_at\":\"2026-09-21T17:16:27.104+00:00\",\"changed\":[\"cloned from \\\"Allthethings Quiz 1\\\"\"],\"cloned_from\":\"Allthethings Quiz 1\"}]"
+  "audit_log": "[{\"changed_at\":\"2026-09-21T17:16:27.104+00:00\",\"changed\":[\"cloned from \\\"Allthethings Quiz 1\\\"\"],\"cloned_from\":\"Allthethings Quiz 1\"}]",
+  "placements": []
 }]]></config>
 </Quiz>

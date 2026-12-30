@@ -54,6 +54,28 @@ class Policies::ChildAccountTest < ActiveSupport::TestCase
     assert failures.empty?, failures.join("\n")
   end
 
+  [false, true].each do |archived|
+    test "section membership exempts a child from CAP lockout with archived=#{archived}" do
+      student = create(:non_compliant_child)
+      refute Policies::ChildAccount.compliant?(student, future: true)
+      assert student.at_risk_age_gated_date
+
+      section = create(:section, login_type: Section::LOGIN_TYPE_EMAIL, hidden: archived)
+      follower = create(:follower, section: section, student_user: student)
+      student.reload
+
+      assert Policies::ChildAccount.compliant?(student)
+      assert Policies::ChildAccount.compliant?(student, future: true)
+      assert_nil student.at_risk_age_gated_date
+
+      follower.destroy!
+      student.reload
+
+      refute Policies::ChildAccount.compliant?(student, future: true)
+      assert student.at_risk_age_gated_date
+    end
+  end
+
   test 'user_predates_policy?' do
     # [User traits, Expected result from compliant?]
     test_matrix = [
@@ -428,10 +450,32 @@ class Policies::ChildAccountTest < ActiveSupport::TestCase
     let(:request_in_usa) {true}
     let(:can_link_new_personal_account?) {true}
     let(:partially_locked_out?) {false}
+    let(:personal_account?) {true}
 
     before do
       Policies::ChildAccount.stubs(:can_link_new_personal_account?).with(user).returns(can_link_new_personal_account?)
       Policies::ChildAccount.stubs(:partially_locked_out?).with(user).returns(partially_locked_out?)
+      Policies::User.stubs(:personal_account?).with(user).returns(personal_account?)
+    end
+
+    context 'when the student account is school-managed' do
+      let(:personal_account?) {false}
+
+      context 'with no stored country, requesting from the US' do
+        let(:user) {build_stubbed(:student, country_code: nil)}
+
+        it 'returns true' do
+          _(personal_account_linking_enabled?).must_equal true
+        end
+      end
+
+      context 'without the information needed to link a personal account' do
+        let(:can_link_new_personal_account?) {false}
+
+        it 'returns true' do
+          _(personal_account_linking_enabled?).must_equal true
+        end
+      end
     end
 
     it 'returns true if the user can link and is not partially locked out' do

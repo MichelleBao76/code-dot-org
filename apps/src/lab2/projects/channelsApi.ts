@@ -5,6 +5,7 @@
 
 import HttpClient from '@cdo/apps/util/HttpClient';
 
+import {SAVE_REQUEST_TIMEOUT_MS} from '../constants';
 import {Channel, ShareFailure} from '../types';
 
 const rootUrl = '/v3/channels';
@@ -23,7 +24,8 @@ export async function update(channel: Channel): Promise<Response> {
     false,
     {
       'Content-Type': 'application/json; charset=UTF-8',
-    }
+    },
+    SAVE_REQUEST_TIMEOUT_MS
   );
 }
 
@@ -59,10 +61,11 @@ export async function fetchShareFailure(
   channelId: string
 ): Promise<ShareFailure | null> {
   const {value} = await HttpClient.fetchJson<{
-    share_failure: ShareFailure | false;
+    // Null for a non-English viewer: viewer_language_only skips the English check.
+    share_failure: ShareFailure | false | null;
     intl_share_failure: ShareFailure | false | null;
     language: string;
-  }>(`${rootUrl}/${channelId}/share-failure`);
+  }>(`${rootUrl}/${channelId}/share-failure?viewer_language_only=true`);
   const failure =
     value.language === 'en' ? value.share_failure : value.intl_share_failure;
   return failure || null;

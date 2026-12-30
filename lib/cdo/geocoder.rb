@@ -81,8 +81,6 @@ module Geocoder
     Mapbox.prepend CdoResultAdapter
   end
 
-  MIN_ADDRESS_LENGTH = 10
-  MAX_ADDRESS_WORDS = 8
   RETRIES = 2
 
   def self.find(query, options = {})
@@ -91,41 +89,14 @@ module Geocoder
     end
   end
 
-  # Geocodes a pre-validated candidate string and returns it if Mapbox confirms
-  # a street-level address match, nil otherwise.
-  #
-  # Callers are responsible for extracting a candidate via extract_address_candidate
-  # before calling this method.
-  def self.find_potential_street_address(candidate)
-    return nil if candidate.nil? || candidate.empty?
-
-    results = Geocoder.search(candidate)
-
-    # Require a street-level address (place_type 'address') with relevance >= 0.8.
-    # If for some reason we fall back to a non-Mapbox lookup, relevance is hard-coded to 1.0 and
-    # place_type is absent, so the candidate is rejected to avoid false positives.
-    return nil if results.none? do |r|
-      r.relevance >= 0.8 && r.address && r.data&.dig('place_type')&.include?('address')
-    end
-
-    candidate
-  end
-
-  # Extracts a plausible street address candidate from a text string.
-  # Returns the candidate string if found, nil otherwise.
-  # A candidate starts at the first multi-digit number and spans up to
-  # MAX_ADDRESS_WORDS words; it must meet minimum length and word-count thresholds.
-  def self.extract_address_candidate(text)
-    return nil unless text
-    match = text.match(/\b\d{2,}/)
-    return nil unless match
-    # Strip non-address punctuation before geocoding. Commas, periods, and hyphens are
-    # valid in addresses. Other characters like semi-colons can confuse geocoder APIs.
-    text_stripped = text[match.begin(0)..].gsub(/[^a-zA-Z0-9\s,.\-]/, ' ').strip
-    candidate = text_stripped.split(/\s+/, MAX_ADDRESS_WORDS + 1).first(MAX_ADDRESS_WORDS).join(' ')
-    return nil if candidate.length < MIN_ADDRESS_LENGTH
-    return nil if candidate.count(' ') < 2
-    candidate
+  # Returns the location's state code only if it fits in a two-character column (e.g. hoc_activity.state_code), else nil.
+  # IP lookups (FreeGeoIP) return the raw subdivision code, which is longer than two characters for some regions
+  # (e.g. 'ENG' for England). Truncating such a code would store a wrong value, so it is dropped instead.
+  # @param location [Geocoder::Result::Base, #state_code] a geocoder result
+  # @return [String, nil]
+  def self.two_letter_state_code(location)
+    state_code = location.try(:state_code)
+    state_code unless state_code && state_code.length > 2
   end
 
   # Temporarily, for a given block, configure Geocoder to raise all errors.
@@ -212,6 +183,13 @@ def geocoder_config
     config[:cache] = ActiveSupport::Cache::RedisCacheStore.new(
       url: CDO.redis_url,
       expires_in: 1.week,
+
+      # Because this is used outside of the context of a Rails application,
+      # starting in Rails 7.1 it will by default attempt to use a deprecated
+      # serializer. If in the future we restrict this module to Dashboard or
+      # if a future version of Rails uses supported defaults, we can safely
+      # remove this line.
+      serializer: ActiveSupport::Cache::SerializerWithFallback[:marshal_7_1]
     )
     if CDO.mapbox_access_token
       config[:lookup] = :mapbox

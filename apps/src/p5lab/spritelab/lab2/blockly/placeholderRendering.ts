@@ -6,6 +6,7 @@
 import * as BlocklyCore from 'blockly/core';
 
 import {
+  PLACEHOLDER_BLANK_CLASS,
   PLACEHOLDER_BLOCK_TYPE,
   PLACEHOLDER_CLASS,
   PLACEHOLDER_SPACER,
@@ -85,6 +86,9 @@ export function placeholderOutline(this: BlocklyCore.Block) {
   this.initSvg = () => {
     initSvg();
     this.getSvgRoot().classList.add(PLACEHOLDER_CLASS);
+    if ((this as PlaceholderBlock).blank) {
+      this.getSvgRoot().classList.add(PLACEHOLDER_BLANK_CLASS);
+    }
     const defs = this.workspace.getParentSvg().querySelector('defs');
     if (clip || !defs) {
       return;
@@ -97,7 +101,16 @@ export function placeholderOutline(this: BlocklyCore.Block) {
       {id},
       defs
     );
-    BlocklyCore.utils.dom.createSvgElement('use', {href: `#${id}-path`}, clip);
+    const copy = BlocklyCore.utils.dom.createSvgElement(
+      'use',
+      {href: `#${id}-path`},
+      clip
+    );
+    // Blockly mirrors the path when right-to-left. The clip's copy would be
+    // mirrored twice: once as a copy, once with the path it clips.
+    if (this.RTL) {
+      copy.setAttribute('transform', 'scale(-1 1)');
+    }
     path.setAttribute('clip-path', `url(#${id})`);
     queueMicrotask(() =>
       sizeLike(this as BlocklyCore.BlockSvg & PlaceholderBlock)

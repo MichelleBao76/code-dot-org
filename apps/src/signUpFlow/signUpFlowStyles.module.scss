@@ -524,13 +524,14 @@ span:not(:global(.MuiButton-icon)) {
 
         :focus {
           outline-style: solid;
-          outline-color: var(--borders-brand-teal-primary);
+          outline-color: var(--border-focused-primary);
           outline-width: 2px;
           outline-offset: 2px;
           border-radius: $regular-border-radius;
         }
 
-        > button {
+        // MuiCheckboxDropdown's trigger sits inside an InputBase root that has no box.
+        > :global(.MuiInputBase-root) > button {
           height: 2.75rem;
 
           span {
@@ -564,7 +565,8 @@ span:not(:global(.MuiButton-icon)) {
   }
 
   .requiredLabel {
-    span::after {
+    // The dropdown's chevron is a span too.
+    span:not(:global(.MuiNativeSelect-icon))::after {
       content: '*';
     }
   }

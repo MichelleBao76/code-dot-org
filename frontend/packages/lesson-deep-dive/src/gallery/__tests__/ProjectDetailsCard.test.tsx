@@ -21,6 +21,7 @@ const baseDetail: ChallengeResponseDetail = {
   student_feedback: null,
   evaluation_status: null,
   is_final: true,
+  approved: false,
   created_at: '2026-08-10T12:00:00Z',
   assets: [],
   reactions: [],
@@ -43,11 +44,13 @@ describe('ProjectDetailsCard', () => {
               id: 3,
               asset_type: 'whiteboard_image',
               download_url: 'https://s3.example/board.png',
+              expired: false,
             },
             {
               id: 4,
               asset_type: 'audio',
               download_url: 'https://s3.example/narration',
+              expired: false,
             },
           ],
         }}
@@ -77,6 +80,7 @@ describe('ProjectDetailsCard', () => {
               id: 1,
               asset_type: 'video',
               download_url: 'https://s3.example/video',
+              expired: false,
             },
           ],
         }}
@@ -86,6 +90,43 @@ describe('ProjectDetailsCard', () => {
 
     expect(screen.getByText('Video Story')).toBeInTheDocument();
     expect(screen.queryByText('Whiteboard')).not.toBeInTheDocument();
+  });
+
+  it('still labels an expired video submission as a Video Story', () => {
+    render(
+      <ProjectDetailsCard
+        detail={{
+          ...baseDetail,
+          assets: [
+            {id: 1, asset_type: 'video', download_url: null, expired: true},
+          ],
+        }}
+        unitPosition={1}
+      />,
+    );
+
+    expect(screen.getByText('Video Story')).toBeInTheDocument();
+    expect(screen.queryByText('Whiteboard')).not.toBeInTheDocument();
+  });
+
+  it('shows the transcript in a collapsed disclosure', () => {
+    render(
+      <ProjectDetailsCard
+        detail={{...baseDetail, transcript: 'This network has three nodes.'}}
+        unitPosition={1}
+      />,
+    );
+
+    const summary = screen.getByText('Transcript (auto-generated)');
+    const details = summary.closest('details');
+    expect(details).not.toHaveAttribute('open');
+    expect(details).toHaveTextContent('This network has three nodes.');
+  });
+
+  it('omits the transcript when there is none', () => {
+    render(<ProjectDetailsCard detail={baseDetail} unitPosition={1} />);
+
+    expect(screen.queryByText(/Transcript/)).not.toBeInTheDocument();
   });
 
   it('omits the unit label when the unit is unknown', () => {

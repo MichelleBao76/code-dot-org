@@ -19,7 +19,6 @@ export enum PERMISSIONS {
 export const START_SOURCES = 'start_sources';
 export const TOOLBOX_BLOCKS = 'toolbox_blocks';
 export const EDIT_EXEMPLAR = 'edit_exemplar';
-export const WIDGET2_SOURCES = 'widget2_sources';
 
 export const PROJECT_TYPES_USING_NEW_SHARE_DIALOG: ProjectType[] = [
   'music',
@@ -27,11 +26,13 @@ export const PROJECT_TYPES_USING_NEW_SHARE_DIALOG: ProjectType[] = [
   'weblab2',
   'music_dance_ai',
   'sketchlab',
+  'spritelab',
+  'quest_builder',
 ];
 
-// Project types whose content is share-filtered for profanity/PII on the
-// server. Must stay in sync with FILTERED_PROJECT_TYPES in
-// lib/cdo/share_filtering.rb (for the lab2 project types listed there).
+// Project types that Lab2 checks for profanity/PII on every load
+// and after every save. Each must also be in FILTERED_PROJECT_TYPES
+// in lib/cdo/share_filtering.rb.
 export const PROJECT_TYPES_WITH_SHARE_FILTERING: ProjectType[] = ['sketchlab'];
 
 // Text-based labs that are currently supported by lab2.
@@ -61,6 +62,14 @@ export enum FontSize {
 }
 
 export const INITIAL_VERSION_ID = 'initial-version';
+
+export const ABUSE_SCORE_BLOCK_THRESHOLD = 15;
+
+// How long each request of a project save waits for a response. A request
+// that never gets one would otherwise block every later save of the project.
+// It is longer than the CDN waits for the server (30 seconds, 60 on
+// levelbuilder), plus a margin for sending the request.
+export const SAVE_REQUEST_TIMEOUT_MS = 90 * 1000;
 
 export const IMAGE_MIME_TO_EXTENSIONS = {
   'image/gif': ['gif'],

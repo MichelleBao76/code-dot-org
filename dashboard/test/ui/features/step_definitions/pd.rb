@@ -61,7 +61,8 @@ Given(/^I create a workshop under the regional partner named "([^"]+)"$/) do |pa
   require_rails_env
 
   regional_partner = RegionalPartner.find_by(name: partner_name, is_active: true)
-  FactoryBot.create(:summer_workshop, regional_partner_id: regional_partner.id)
+  workshop = FactoryBot.create(:summer_workshop, regional_partner_id: regional_partner.id)
+  track_record_for_deletion('Pd::Workshop', workshop.id)
 end
 
 Given(/^I delete the workshop$/) do
@@ -97,7 +98,6 @@ Given /^I open the new workshop form$/ do
     And I am on "http://studio.code.org/pd/workshop_dashboard"
     Then I wait until element "h1:contains('Your Workshops')" is visible
     Then I press "new-workshop-button"
-    Then I press the last link with text "Build Your Own Workshop"
 
     And I wait until element "h1:contains('New Build Your Own Workshop')" is visible
   GHERKIN

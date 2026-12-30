@@ -99,10 +99,11 @@ class Level < ApplicationRecord
   validates :level_num, uniqueness: {case_sensitive: true, scope: :game, conditions: -> {where.not(level_num: ['custom', nil])}}
 
   validate :validate_game, on: [:create, :update]
-  validate :name_change_stays_within_ui_test_partition, on: :update
-  validate :ui_test_levels_are_immutable_on_levelbuilder
+  validate :name_matches_at_most_one_partition
+  validate :name_change_stays_within_partition, on: :update
+  validate :non_production_levels_are_immutable_on_levelbuilder
   # prepend: the abort must come before remove_empty_script_levels destroys rows
-  before_destroy :ui_test_levels_are_immutable_on_levelbuilder, prepend: true
+  before_destroy :non_production_levels_are_immutable_on_levelbuilder, prepend: true
 
   after_save {Services::LevelFiles.write_custom_level_file(self)}
   after_destroy {Services::LevelFiles.delete_custom_level_file(self)}
@@ -263,16 +264,20 @@ class Level < ApplicationRecord
 
   UI_TEST_NAME_PREFIX = 'ui test '.freeze
 
-  # Levels named "UI Test ..." exist only for UI tests and are stored apart
-  # from production levels; see dashboard/test/ui/config/README.md. Match on
-  # the level name, never the filename: the DSL file for "UI Test Foo" is
-  # ui_test_foo.<type>.
-  def self.ui_test_name?(name)
+  # Whether the level name falls into the UI test partition.
+  # See dashboard/config/PARTITIONS.md.
+  def self.ui_test_partition_name?(name)
     name.to_s.downcase.start_with?(UI_TEST_NAME_PREFIX)
   end
 
   def ui_test?
-    Level.ui_test_name?(name)
+    Level.ui_test_partition_name?(name)
+  end
+
+  # Whether the level name falls into the standalone project partition.
+  # See dashboard/config/PARTITIONS.md.
+  def self.standalone_partition_name?(name)
+    Policies::StandaloneProjects.partition_name?(name)
   end
 
   def should_localize?
@@ -478,7 +483,15 @@ class Level < ApplicationRecord
     return false if try(:is_project_level)
     free_response_upload = is_a?(FreeResponse) && allow_user_uploads
     dance_party_free_play = is_a?(Dancelab) && (try(:free_play?) || try(:uses_lab2?))
-    project_template_level || free_response_upload || game.channel_backed? || dance_party_free_play
+    project_template_level.present? || free_response_upload || game.channel_backed? || dance_party_free_play
+  end
+
+  # Whether a Lab2 client loads and saves a project for this level. A level
+  # whose code the user can never change has nothing to save.
+  def uses_projects?
+    return true if try(:is_project_level)
+    return false if predict_level? && properties.dig('predict_settings', 'codeEditableAfterSubmit').blank?
+    channel_backed?
   end
 
   def key
@@ -501,29 +514,48 @@ class Level < ApplicationRecord
     end
   end
 
-  # Renaming across the "UI Test " boundary moves the level's definition file
-  # between the two trees, changing which environments seed it. Refuse while a
+  # Renaming into another partition moves the level's definition file to
+  # another tree, changing which environments seed it. Refuse while a
   # script references the level, or while it is attached to another level as a
   # parent or child (contained level, project template, LevelGroup/BubbleChoice
-  # sublevel), since parent and child must stay on the same side. See
-  # dashboard/test/ui/config/README.md.
-  def name_change_stays_within_ui_test_partition
+  # sublevel), since parent and child must stay in one partition. See
+  # dashboard/config/PARTITIONS.md.
+  def name_change_stays_within_partition
     return unless name_changed?
-    return if Level.ui_test_name?(name) == Level.ui_test_name?(name_was)
+    return if Policies::LevelFiles.same_partition?(name, name_was)
     return unless script_levels.exists? || parent_levels.exists? || child_levels.exists?
-    errors.add(:name, "cannot be renamed across the \"UI Test \" boundary while the level is used by a script or another level")
+    errors.add(:name, "cannot be renamed into another partition (\"UI Test \", standalone project, or production) while the level is used by a script or another level")
   end
 
-  # UI test levels are engineering-owned test content: developers author them
-  # locally, and their definition files live under dashboard/test/ui/config, a
-  # tree the daily content push from the levelbuilder environment must never
-  # modify. Refuse to save or destroy them there; the throw halts a destroy
-  # and is harmless during validation. See dashboard/test/ui/config/README.md.
-  def ui_test_levels_are_immutable_on_levelbuilder
-    return unless rack_env?(:levelbuilder)
-    return unless ui_test? || Level.ui_test_name?(name_was)
-    errors.add(:base, "UI test levels cannot be changed on levelbuilder; they are maintained in the repo under dashboard/test/ui/config")
+  # UI test and standalone project levels are engineering-owned: developers
+  # author them locally, and their definition files live under
+  # dashboard/test/ui/config and dashboard/config/standalone_projects, trees the
+  # daily content push from the levelbuilder environment must never modify.
+  # Refuse to save or destroy these levels from its web application, while
+  # allowing them to be modified by the seed task. The throw halts a destroy and
+  # is harmless during validation. See dashboard/config/PARTITIONS.md.
+  def non_production_levels_are_immutable_on_levelbuilder
+    return unless immutable_on_levelbuilder?
+    errors.add(
+      :base,
+      'UI test and standalone project levels cannot be changed on levelbuilder; ' \
+        'they are maintained by engineers.'
+    )
     throw :abort
+  end
+
+  # Standalone levels cannot be modified on levelbuilder.
+  def immutable_on_levelbuilder?
+    return false unless rack_env?(:levelbuilder) && CDO.running_web_application?
+    [name, name_was].any? {|n| Level.ui_test_partition_name?(n) || Level.standalone_partition_name?(n)}
+  end
+
+  def name_matches_at_most_one_partition
+    return unless Level.ui_test_partition_name?(name) && Level.standalone_partition_name?(name)
+    errors.add(
+      :name,
+      'may match only one partition rule: "UI Test ..." or standalone project ("New ... Project", "... Subproject"); drop one of the markers'
+    )
   end
 
   # Uses specific knowledge of how the key method is implemented in hopes of
@@ -1008,7 +1040,7 @@ class Level < ApplicationRecord
     properties_camelized[:type] = type
     properties_camelized[:appName] = game&.app
     properties_camelized[:useRestrictedSongs] = game.use_restricted_songs?
-    properties_camelized[:usesProjects] = try(:is_project_level) || channel_backed?
+    properties_camelized[:usesProjects] = uses_projects?
     properties_camelized[:finishUrl] = script_level.next_level_or_redirect_path_for_user(current_user, unit_group_unit: unit_group_unit) if script_level
     properties_camelized[:baseAssetUrl] = Blockly.base_url
     properties_camelized[:isAssessment] = script_level&.assessment
@@ -1028,6 +1060,7 @@ class Level < ApplicationRecord
     properties_camelized["exemplarSettings"] = localized_exemplar_settings if get_exemplar_settings
     properties_camelized["panels"] = localized_panels if properties_camelized["panels"]
     properties_camelized["longInstructions"] = (get_localized_property("long_instructions") || long_instructions) if properties_camelized["longInstructions"]
+    properties_camelized["longInstructionsUntranslated"] = true if untranslated?("long_instructions")
     properties_camelized[:showExemplarLink] = script_level && try(:exemplar_sources).present? && current_user&.verified_instructor?
     is_verified_instructor = current_user&.verified_instructor? || current_user&.permission?(UserPermission::LEVELBUILDER)
     if is_verified_instructor || try(:exemplar_settings)
@@ -1157,7 +1190,8 @@ class Level < ApplicationRecord
 
   def uses_theme_preference?
     # These are the level types that set and use the theme preference in UserPreferences right now.
-    is_a?(Pythonlab) || is_a?(Weblab2) || is_a?(Sketchlab)
+    is_a?(Pythonlab) || is_a?(Weblab2) || is_a?(Sketchlab) ||
+      ((is_a?(GamelabJr) || is_a?(Ailab)) && uses_lab2?)
   end
 
   def get_parent_level_for_script(script_id)
@@ -1211,5 +1245,22 @@ class Level < ApplicationRecord
       str = matchdata.captures.first
     end
     str
+  end
+
+  # Read-aloud speaks untranslated text with an English voice, not the page language's.
+  # Compares the raw translation: localized_blockly_in_text rewrites embedded block XML.
+  private def untranslated?(property)
+    original = try(property)
+    return false unless should_localize? && original.present?
+    translation = unescape_codeblocks(get_localized_property(property))
+    translation.nil? || translation == original
+  end
+
+  # Unescapes the backticks used to format codeblocks in the given text.
+  # @param text [String] the text to unescape.
+  # @return [String] the text with unescaped backticks. If the text is nil or empty, it will be returned as is.
+  private def unescape_codeblocks(text)
+    return text if text.blank?
+    text.gsub('\\`', '`')
   end
 end

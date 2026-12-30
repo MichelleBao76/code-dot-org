@@ -50,7 +50,7 @@ class AichatRequestsController < ApplicationController
     if model_id == SharedConstants::AI_CHAT_MODEL_IDS[:CHATGPT] && should_throttle_token_count?(model_id, current_user.id)
       log_token_throttling(current_user.id)
 
-      return head :too_many_requests
+      return render status: :too_many_requests, json: {reason: SharedConstants::AI_CHAT_RATE_LIMIT_REASONS[:DAILY_LIMIT]}
     end
 
     # Create the request object.
@@ -104,7 +104,7 @@ class AichatRequestsController < ApplicationController
     unless current_user.can_access_aichat_chat_completion?(params[:aichatContext][:clientType], params[:aichatContext][:currentLevelId])
       return render status: :forbidden, json: {user_type: current_user.user_type}
     end
-    unless current_user.can_use_aichat_model?(params[:modelParameters][:selectedModelId])
+    unless current_user.can_use_aichat_model?(params[:modelParameters][:selectedModelId], client_type: params[:aichatContext][:clientType])
       return render status: :forbidden, json: {user_type: current_user.user_type, error: MODEL_REGION_BLOCKED_ERROR}
     end
 

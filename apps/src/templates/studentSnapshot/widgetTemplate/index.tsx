@@ -1,5 +1,5 @@
-import {ActionDropdown} from '@code-dot-org/component-library/dropdown';
-import {ActionDropdownOption} from '@code-dot-org/component-library/dropdown/actionDropdown';
+import {MuiActionDropdown as ActionDropdown} from '@code-dot-org/component-library/dropdown';
+import {MuiActionDropdownOption as ActionDropdownOption} from '@code-dot-org/component-library/dropdown/actionDropdown';
 import FontAwesomeV6Icon from '@code-dot-org/component-library/fontAwesomeV6Icon';
 import {Typography} from '@mui/material';
 import React from 'react';
@@ -20,6 +20,7 @@ interface WidgetTemplateProps {
   loading?: boolean;
   settingsOptions?: DropdownOption[];
   id?: string;
+  headerContent?: React.ReactNode;
 }
 
 const WidgetTemplate: React.FC<WidgetTemplateProps> = ({
@@ -31,6 +32,7 @@ const WidgetTemplate: React.FC<WidgetTemplateProps> = ({
   loading = false,
   settingsOptions = [],
   id,
+  headerContent,
 }) => {
   return (
     <div
@@ -40,6 +42,9 @@ const WidgetTemplate: React.FC<WidgetTemplateProps> = ({
     >
       <div className={styles.header}>
         <Typography variant="label1">{widgetName}</Typography>
+        {headerContent && (
+          <div className={styles.headerContent}>{headerContent}</div>
+        )}
         {settingsOptions.length > 0 && (
           <div>
             <ActionDropdown

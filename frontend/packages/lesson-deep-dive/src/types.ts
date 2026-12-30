@@ -1,3 +1,5 @@
+import type {LessonObjectiveReflectionValues} from '@code-dot-org/shared-constants';
+
 // Same shape as apps' HttpClient ResponseValidator; local so typecheck never crawls apps.
 export type ResponseValidator<ResponseType> = (
   bodyJson: Record<string, unknown> | unknown[],
@@ -15,18 +17,38 @@ export const EvaluationStatus = {
   SUCCESS: 'success',
 };
 
+export interface Sticker {
+  // Unicode name; also the accessible name
+  name: string;
+  src: string;
+}
+
+export interface StickerSection {
+  title: string;
+  stickers: Sticker[];
+}
+
+export type JsonVideoData = {
+  key: string;
+  url: string;
+  description: string;
+};
+
 export type ChallengeResponseAsset = {
   id: number;
   asset_type: 'whiteboard_image' | 'video' | 'audio';
   // Presigned S3 URL. Absent right after create, when the bytes have not
-  // been uploaded yet.
+  // been uploaded yet, and once the asset has expired.
   download_url: string | null;
+  // S3 has deleted, or is about to delete, the asset bytes.
+  expired: boolean;
 };
 
 type ServerChallengeResponseAsset = {
   id: number;
   asset_type: string;
   download_url?: string;
+  expired?: boolean;
 };
 
 // An emoji reaction tally on a response: the emoji name (mapped to a glyph
@@ -70,6 +92,7 @@ export type ChallengeResponse = {
   student_feedback: string | null;
   evaluation_status: string | null;
   is_final: boolean;
+  approved: boolean;
   created_at: string;
   assets: ChallengeResponseAsset[];
   reactions: Reaction[];
@@ -87,6 +110,7 @@ type ServerChallengeResponse = {
   student_feedback?: string | null;
   evaluation_status: string | null;
   is_final: boolean;
+  approved?: boolean;
   created_at: string;
   assets: ServerChallengeResponseAsset[];
   reactions?: unknown;
@@ -111,11 +135,13 @@ export const challengeResponseValidator: ResponseValidator<
     student_feedback: r.student_feedback ?? null,
     evaluation_status: r.evaluation_status ?? null,
     is_final: r.is_final,
+    approved: r.approved === true,
     created_at: r.created_at,
     assets: r.assets.map(a => ({
       id: a.id,
       asset_type: a.asset_type as ChallengeResponseAsset['asset_type'],
       download_url: a.download_url ?? null,
+      expired: a.expired === true,
     })),
     reactions: parseReactions(r.reactions),
   };
@@ -176,4 +202,38 @@ export const challengeValidator: ResponseValidator<Challenge[]> = bodyJson => {
       c.whiteboard_starter_image_alt_text ?? null,
     whiteboard_starter_image_url: c.whiteboard_starter_image_url ?? null,
   }));
+};
+
+export type MultiSolution = {
+  option: string;
+  correct: boolean;
+};
+
+export type ScrambleSolution = {
+  option: string;
+  correct: number;
+};
+
+export type MatchSolution = {
+  option: string;
+  correct: string;
+};
+
+export type PracticeProblem = {
+  id: number;
+  type: string;
+  active: boolean;
+  problem_text: string;
+  solution: (MultiSolution | ScrambleSolution | MatchSolution)[];
+};
+
+export type LessonObjective = {id: string; description: string};
+
+export type ReflectionValue =
+  (typeof LessonObjectiveReflectionValues)[keyof typeof LessonObjectiveReflectionValues];
+
+export type ReflectionData = {
+  objectiveReflections: Record<string, ReflectionValue>;
+  success: string;
+  struggle: string;
 };

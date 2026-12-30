@@ -1,6 +1,6 @@
 require 'cdo/regexp'
-require 'cdo/geocoder'
 require 'cdo/profanity_filter'
+require 'cdo/project_json'
 require 'dynamic_config/gatekeeper'
 
 # This is raised if there is any violation and you query with exceptions
@@ -40,12 +40,17 @@ module ShareFiltering
   end
 
   BLOCKLY_TEXT_FIELDS = ['SPEECH', 'TEXT', 'TEXT1', 'TITLE'].freeze
-  FILTERED_PROJECT_TYPES = %w[spritelab playlab poetry starwarsblocks game_design sketchlab].freeze
+  FILTERED_PROJECT_TYPES = %w[spritelab playlab poetry starwarsblocks game_design sketchlab quest_builder].freeze
   SKETCHLAB_TEXT_FIELDS = %w[label text altText].freeze
   # Supported project types for filtering whose `source` is structured JSON
   # rather than a blockly XML/JSON string.
-  STRUCTURED_SOURCE_EXTRACTORS = {'sketchlab' => :extract_text_sketchlab}.freeze
-  JSON_MAX_DEPTH = 999
+  STRUCTURED_SOURCE_EXTRACTORS = {
+    'sketchlab' => :extract_text_sketchlab,
+    'quest_builder' => :extract_text_quest_builder,
+  }.freeze
+  # Project types whose extractor is given the whole of main.json: their
+  # scenes may be saved beside `source` rather than inside it.
+  WHOLE_PROJECT_TYPES = %w[quest_builder].freeze
 
   # Searches for a sharing failure given a program and locale.
   # Returns both the error type and the offending text snippet.
@@ -92,9 +97,9 @@ module ShareFiltering
     # Texts will include user-generated block text field values.
     texts = []
     begin
-      json = JSON.parse(stripped, max_nesting: DCDO.get('share_filtering_blockly_json_max_depth', JSON_MAX_DEPTH))
+      json = ProjectJson.parse(stripped)
     rescue JSON::NestingError
-      CDO.log.warn "ShareFiltering.extract_text_blockly: JSON too deep after #{JSON_MAX_DEPTH} levels"
+      CDO.log.warn "ShareFiltering.extract_text_blockly: JSON too deep after #{ProjectJson.max_depth} levels"
       return texts
     end
 
@@ -116,9 +121,9 @@ module ShareFiltering
   def self.extract_text_sketchlab(source)
     if source.is_a?(String)
       begin
-        source = JSON.parse(source, max_nesting: DCDO.get('share_filtering_blockly_json_max_depth', JSON_MAX_DEPTH))
+        source = ProjectJson.parse(source)
       rescue JSON::NestingError
-        CDO.log.warn "ShareFiltering.extract_text_sketchlab: JSON too deep after #{JSON_MAX_DEPTH} levels"
+        CDO.log.warn "ShareFiltering.extract_text_sketchlab: JSON too deep after #{ProjectJson.max_depth} levels"
         return []
       rescue JSON::ParserError
         CDO.log.warn "ShareFiltering.extract_text_sketchlab: malformed JSON"
@@ -137,6 +142,52 @@ module ShareFiltering
         value if value.is_a?(String) && !value.strip.empty?
       end
     end.uniq
+  end
+
+  # Whether the project type's extractor reads the whole of main.json.
+  def self.whole_project_type?(project_type)
+    WHOLE_PROJECT_TYPES.include?(project_type)
+  end
+
+  # Extracts user-entered text from a Quest Builder (Sprite Lab in Lab2)
+  # project: the text fields of the blocks in every scene. Names used in the
+  # code are not read: a scene's, or a variable's. A variable's name can
+  # reach the stage through the show variable block, which no Quest Builder
+  # level offers.
+  # @param project [Hash, String] main.json, parsed or as a JSON string.
+  # @return [Array<String>] unique, non-blank user-entered strings. Returns
+  #   an empty array for malformed input.
+  def self.extract_text_quest_builder(project)
+    if project.is_a?(String)
+      begin
+        project = ProjectJson.parse(project)
+      rescue JSON::NestingError
+        CDO.log.warn "ShareFiltering.extract_text_quest_builder: JSON too deep after #{ProjectJson.max_depth} levels"
+        return []
+      rescue JSON::ParserError
+        CDO.log.warn "ShareFiltering.extract_text_quest_builder: malformed JSON"
+        return []
+      end
+    end
+    return [] unless project.is_a?(Hash)
+
+    # Scenes inside `source` win over scenes beside it, as in the lab.
+    inside_scenes = project['source']['scenes'] if project['source'].is_a?(Hash)
+    inside = inside_scenes.is_a?(Array)
+    scenes = inside ? inside_scenes : project['scenes']
+    scenes = scenes.is_a?(Array) ? scenes.select {|scene| scene.is_a?(Hash)} : []
+    # A file with no scenes runs its top-level `source` as its one scene.
+    scenes = [{'source' => project['source']}] if scenes.empty?
+    texts = []
+    scenes.each do |scene|
+      # The program the lab runs: a scene inside `source` keeps it under
+      # `workspace` when it has that key, any other scene under `source`.
+      source = inside && scene.key?('workspace') ? scene['workspace'] : scene['source']
+      next unless source.is_a?(Hash)
+      blocks = source['blocks'].is_a?(Hash) ? source['blocks']['blocks'] : nil
+      blocks.each {|block| traverse_block(block, texts)} if blocks.is_a?(Array)
+    end
+    texts.compact.uniq
   end
 
   # Clean string values from XML-wrapped field values.
@@ -185,6 +236,8 @@ module ShareFiltering
     # Return false early if filtering is disabled or project type not in filter list.
     return false unless Gatekeeper.allows('webpurify', default: true)
     return false unless FILTERED_PROJECT_TYPES.include?(project_type)
+    # Turns off one lab's filtering, where the webpurify gate turns off all.
+    return false if DCDO.get('share_filtering_disabled_project_types', []).include?(project_type)
 
     # Structured sources have no field-name pre-check; extraction plus the
     # empty-text bail in find_share_failure decide instead.
@@ -221,24 +274,15 @@ module ShareFiltering
   #
   # * Emails
   # * Phone Numbers
-  # * Street Addresses
+  #
+  # Street addresses are temporarily not checked, to prevent false positives.
+  # TODO: re-enable this when we improve the user experience of the address filter.
+  # Jira: https://codedotorg.atlassian.net/browse/SL-2303
   #
   # @param [String] text The text to search through.
   # @return [ShareFailure, nil]
   def self.find_pii_failure(text, exceptions: false)
-    failure = find_email_or_phone_failure(text, exceptions: exceptions)
-    return failure if failure
-
-    candidate = Geocoder.extract_address_candidate(text)
-    return nil unless candidate
-    street_address = Geocoder.find_potential_street_address(candidate)
-    if street_address
-      failure = ShareFailure.new(FailureType::ADDRESS, street_address)
-      raise PIIFilterException.new("Address PII Filter Violation", failure) if exceptions
-      return failure
-    end
-
-    nil
+    find_email_or_phone_failure(text, exceptions: exceptions)
   end
 
   # Searches for profanity in text.
@@ -363,8 +407,9 @@ module ShareFiltering
   #
   # * Emails
   # * Phone Numbers
-  # * Street Addresses
   # * Profanity
+  #
+  # Street addresses are temporarily not checked; see find_pii_failure.
   #
   # @param [String] text The text to search through.
   # @param [String] locale a two-character ISO 639-1 language code

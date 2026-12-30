@@ -216,6 +216,21 @@ class LevelsControllerTest < ActionController::TestCase
     assert_equal exemplar_sources, javalab_level.exemplar_sources
   end
 
+  test "levelbuilder can update exemplar on a spritelab level" do
+    CDO.stubs(:properties_encryption_key).returns(STUB_ENCRYPTION_KEY)
+    exemplar_sources = {"source" => {"blocks" => {"languageVersion" => 0}}, "scenes" => []}
+    spritelab_level = create(:spritelab)
+    assert_nil spritelab_level.exemplar_sources
+
+    post :update_exemplar_code,
+      params: {id: spritelab_level.id},
+      body: {exemplar_sources: exemplar_sources}.to_json
+
+    assert_response :success
+    spritelab_level.reload
+    assert_equal exemplar_sources, spritelab_level.exemplar_sources
+  end
+
   test "teacher cannot update exemplar" do
     teacher = create(:teacher)
     sign_out(@levelbuilder)
@@ -737,6 +752,32 @@ class LevelsControllerTest < ActionController::TestCase
     assert_response :success
   end
 
+  test "edit hides the header label field from a level outside a simple-progress unit" do
+    script_level = create(:script_level, levels: [@level])
+    refute script_level.script.simple_progress?
+
+    get :edit, params: {id: @level.id}
+    assert_response :success
+    assert_select 'input#level_header_label', 0
+  end
+
+  test "edit shows the header label field for a level in a simple-progress unit" do
+    script_level = create(:script_level, levels: [@level])
+    script_level.script.update!(simple_progress: true)
+
+    get :edit, params: {id: @level.id}
+    assert_response :success
+    assert_select 'input#level_header_label', 1
+  end
+
+  test "edit keeps the header label field while the level has a label" do
+    @level.update!(header_label: 'Story')
+
+    get :edit, params: {id: @level.id}
+    assert_response :success
+    assert_select 'input#level_header_label[value=?]', 'Story'
+  end
+
   test "should get edit blocks" do
     @level.update(toolbox_blocks: @program)
     get :edit_blocks, params: {id: @level.id, type: 'toolbox_blocks'}
@@ -831,7 +872,7 @@ class LevelsControllerTest < ActionController::TestCase
   end
 
   test "should prevent rename of stanadalone project level" do
-    level_name = ProjectsController::STANDALONE_PROJECTS.values.first[:name]
+    level_name = Policies::StandaloneProjects.all.values.first[:name]
     create(:level, name: level_name) unless Level.exists?(name: level_name)
     level = Level.find_by(name: level_name)
 
@@ -839,6 +880,43 @@ class LevelsControllerTest < ActionController::TestCase
     assert_response :success
     assert_includes @response.body, level.name
     assert_includes @response.body, 'level cannot be renamed'
+  end
+
+  test "engineering-owned levels cannot be edited on levelbuilder" do
+    level = create(:weblab2, name: 'New LevelsControllerTest Levelbuilder Project')
+    CDO.stubs(:rack_env).returns(:levelbuilder)
+    CDO.stubs(:running_web_application?).returns(true)
+
+    get :edit, params: {id: level.id}
+    assert_response :forbidden
+    assert_includes @response.body, 'cannot be updated on levelbuilder'
+    assert css_select("form[action=\"#{level_path(level)}\"]").empty?, 'the edit form is not rendered'
+
+    get :edit_blocks, params: {id: level.id, type: 'start_sources'}
+    assert_response :forbidden
+    get :edit_exemplar, params: {id: level.id}
+    assert_response :forbidden
+
+    patch :update, params: {id: level.id, level: {notes: 'edited'}}
+    assert_response :forbidden
+    post :update_properties, params: {id: level.id}, body: {long_instructions: 'edited'}.to_json
+    assert_response :forbidden
+    post :update_start_code, params: {id: level.id}, body: {start_sources: {}}.to_json
+    assert_response :forbidden
+    delete :destroy, params: {id: level.id}
+    assert_response :forbidden
+
+    assert Level.exists?(level.id)
+    refute_equal 'edited', level.reload.notes
+  end
+
+  test "editing a standalone project level outside levelbuilder warns that engineers own it" do
+    level = create(:weblab2, name: 'New LevelsControllerTest Local Project')
+
+    get :edit, params: {id: level.id}
+    assert_response :success
+    assert_includes @response.body, 'maintained by engineers'
+    refute css_select("form[action=\"#{level_path(level)}\"]").empty?, 'the edit form is rendered'
   end
 
   test "should update level" do
@@ -858,6 +936,28 @@ class LevelsControllerTest < ActionController::TestCase
     assert_response :unprocessable_entity
 
     assert_match /JSON::ParserError/, JSON.parse(@response.body)['code_functions'].first
+  end
+
+  test "update parses level_mode into a hash" do
+    level = create(:spritelab)
+    patch :update, params: {
+      id: level,
+      level: {level_mode: {kind: 'world', imageType: 'sprite'}.to_json}
+    }
+    assert_response :success
+
+    level.reload
+    assert_equal({'kind' => 'world', 'imageType' => 'sprite'}, level.level_mode)
+  end
+
+  test "update removes level_mode when it is empty" do
+    level = create(:spritelab, level_mode: {'kind' => 'world'})
+    patch :update, params: {id: level, level: {level_mode: '{}'}}
+    assert_response :success
+
+    level.reload
+    assert_nil level.level_mode
+    refute level.properties.key?('level_mode')
   end
 
   test "update_start_code encrypts validation" do
@@ -1468,6 +1568,47 @@ class LevelsControllerTest < ActionController::TestCase
     refute_includes texts, '[s]tart'
     refute_includes texts, 'e[x]emplar'
     refute_includes texts, '[t]oolbox'
+  end
+
+  test "extra_links omits edit links and delete for engineering-owned levels only on levelbuilder" do
+    names = ['New ExtraLinksTest Project', 'ExtraLinksTest Subproject', 'UI Test ExtraLinksTest Level']
+    levels = names.map {|name| create(:weblab2, name: name)}
+
+    levels.each do |level|
+      assert_includes extra_links_texts(level), '[E]dit', level.name
+      assert JSON.parse(@response.body)['can_delete'], level.name
+    end
+
+    CDO.stubs(:rack_env).returns(:levelbuilder)
+    CDO.stubs(:running_web_application?).returns(true)
+    levels.each do |level|
+      texts = extra_links_texts(level)
+      refute_includes texts, '[E]dit', level.name
+      refute_includes texts, '[s]tart', level.name
+      refute_includes texts, 'e[x]emplar', level.name
+      assert_includes texts, '(Cannot edit)', level.name
+      refute JSON.parse(@response.body)['can_delete'], level.name
+    end
+
+    assert_includes extra_links_texts(create(:weblab2)), '[E]dit'
+  end
+
+  test "the legacy extra links panel omits edit links for engineering-owned levels on levelbuilder" do
+    level = create(:applab, name: 'ExtraLinksTest Legacy Subproject')
+    get :show, params: {id: level.id}
+    assert_response :success
+    assert_select 'a[accesskey=e]', text: '[E]dit'
+
+    CDO.stubs(:rack_env).returns(:levelbuilder)
+    CDO.stubs(:running_web_application?).returns(true)
+    get :show, params: {id: level.id}
+    assert_response :success
+    assert_select 'a[accesskey=e]', false
+    assert_select 'li', text: '(Cannot edit)'
+    assert_select 'a[data-method=delete]', false
+
+    get :show, params: {id: create(:applab).id}
+    assert_select 'a[accesskey=e]', text: '[E]dit'
   end
 
   private def extra_links_texts(level)

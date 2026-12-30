@@ -1,9 +1,9 @@
 import {Button as MuiButton} from '@mui/material';
 import {AriaAttributes} from 'react';
 
-import {sizeMap as buttonSizeToMuiSizeMap} from '@/button/buttonPropsToMuiCore';
 import Checkbox from '@/checkbox';
 import {dropdownColors} from '@/common/constants';
+import {useCloseDropdownMenu} from '@/common/contexts/DropdownContext';
 import {
   ComponentSizeXSToL,
   DropdownColor,
@@ -18,6 +18,10 @@ import CustomDropdown, {
 
 import moduleStyles from './../customDropdown.module.scss';
 
+/**
+ * @deprecated Use `MuiCheckboxDropdownOption` from `@code-dot-org/component-library/dropdown/checkboxDropdown`.
+ * Codemod: `codemods/menuDropdowns-to-mui.ts` in `frontend/packages/component-library`.
+ */
 export type CheckboxDropdownOption = CustomDropdownOption;
 
 interface BaseCheckboxDropdownProps
@@ -53,6 +57,10 @@ interface BaseCheckboxDropdownProps
   menuVerticalPlacement?: CustomDropdownMenuVerticalPlacement;
 }
 
+type ActionClickEvent =
+  | React.MouseEvent<HTMLButtonElement>
+  | React.MouseEvent<HTMLAnchorElement>;
+
 interface CheckboxDropdownWithoutControlProps
   extends BaseCheckboxDropdownProps {
   hideControls: true;
@@ -60,23 +68,77 @@ interface CheckboxDropdownWithoutControlProps
 
 interface CheckboxDropdownWithControlsProps extends BaseCheckboxDropdownProps {
   hideControls?: false;
-  onSelectAll: (
-    event:
-      | React.MouseEvent<HTMLButtonElement>
-      | React.MouseEvent<HTMLAnchorElement>,
-  ) => void;
-  onClearAll: (
-    event:
-      | React.MouseEvent<HTMLButtonElement>
-      | React.MouseEvent<HTMLAnchorElement>,
-  ) => void;
+  onSelectAll: (event: ActionClickEvent) => void;
+  onClearAll: (event: ActionClickEvent) => void;
+  /** Shown on the toggle when nothing is selected. */
   selectAllText: string;
+  /** Shown on the toggle when one or more options are selected. */
   clearAllText: string;
+  /** Closes the menu. Selection count is appended when greater than zero, e.g. "Done (2)". */
+  doneText: string;
 }
 
+/**
+ * @deprecated Use `MuiCheckboxDropdownProps` from `@code-dot-org/component-library/dropdown`.
+ * Codemod: `codemods/menuDropdowns-to-mui.ts` in `frontend/packages/component-library`.
+ */
 export type CheckboxDropdownProps =
   | CheckboxDropdownWithoutControlProps
   | CheckboxDropdownWithControlsProps;
+
+function actionButtonSize(
+  size: ComponentSizeXSToL,
+): 'medium' | 'small' | 'extraSmall' {
+  if (size === 'l') {
+    return 'medium';
+  }
+  if (size === 'm') {
+    return 'small';
+  }
+  return 'extraSmall';
+}
+
+const CheckboxDropdownActionRow: React.FunctionComponent<{
+  size: ComponentSizeXSToL;
+  selectionCount: number;
+  onSelectAll: (event: ActionClickEvent) => void;
+  onClearAll: (event: ActionClickEvent) => void;
+  selectAllText: string;
+  clearAllText: string;
+  doneText: string;
+}> = ({
+  size,
+  selectionCount,
+  onSelectAll,
+  onClearAll,
+  selectAllText,
+  clearAllText,
+  doneText,
+}) => {
+  const closeMenu = useCloseDropdownMenu();
+  const hasSelection = selectionCount > 0;
+
+  return (
+    <div className={moduleStyles.bottomButtonsContainer}>
+      <MuiButton
+        variant="text"
+        color="secondary"
+        size={actionButtonSize(size)}
+        onClick={hasSelection ? onClearAll : onSelectAll}
+      >
+        {hasSelection ? clearAllText : selectAllText}
+      </MuiButton>
+      <MuiButton
+        variant="contained"
+        color="secondary"
+        size={actionButtonSize(size)}
+        onClick={event => closeMenu(event.currentTarget)}
+      >
+        {hasSelection ? `${doneText} (${selectionCount})` : doneText}
+      </MuiButton>
+    </div>
+  );
+};
 
 /**
  * ### Production-ready Checklist:
@@ -90,6 +152,10 @@ export type CheckboxDropdownProps =
  *
  * Design System: Checkbox Dropdown Component.
  * Used to render checkbox (multiple choice) dropdowns.
+ *
+ * @deprecated Use `MuiCheckboxDropdown` from `@code-dot-org/component-library/dropdown`; it takes the same props.
+ * Codemod: `codemods/menuDropdowns-to-mui.ts` in `frontend/packages/component-library`.
+ * See `src/dropdown/DROPDOWN_MIGRATION_TO_MUI.md`.
  */
 const CheckboxDropdown: React.FunctionComponent<CheckboxDropdownProps> = ({
   name,
@@ -149,24 +215,15 @@ const CheckboxDropdown: React.FunctionComponent<CheckboxDropdownProps> = ({
         ))}
       </ul>
       {!rest.hideControls && (
-        <div className={moduleStyles.bottomButtonsContainer}>
-          <MuiButton
-            variant="text"
-            color="secondary"
-            onClick={rest.onSelectAll}
-            size={buttonSizeToMuiSizeMap[size] || 'medium'}
-          >
-            {rest.selectAllText}
-          </MuiButton>
-          <MuiButton
-            variant="text"
-            color="secondary"
-            onClick={rest.onClearAll}
-            size={buttonSizeToMuiSizeMap[size] || 'medium'}
-          >
-            {rest.clearAllText}
-          </MuiButton>
-        </div>
+        <CheckboxDropdownActionRow
+          size={size}
+          selectionCount={checkedOptions.length}
+          onSelectAll={rest.onSelectAll}
+          onClearAll={rest.onClearAll}
+          selectAllText={rest.selectAllText}
+          clearAllText={rest.clearAllText}
+          doneText={rest.doneText}
+        />
       )}
     </CustomDropdown>
   );

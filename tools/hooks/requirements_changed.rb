@@ -1,6 +1,6 @@
 require 'pathname'
 
-REPO_DIR = File.expand_path('../../../', __FILE__)
+REPO_DIR = File.expand_path('../..', __dir__)
 
 # Hash of several common requirements file patterns. Note that not all
 # of these are currently used, but are included for future-proofing.
@@ -10,6 +10,10 @@ REQUIREMENTS = {
   "bower.json" => {cmd: "bower install"},
   "Gemfile" => {cmd: "bundle install"},
   "schema.rb" => {cmd: "bundle exec rake db:migrate", dir: ".."},
+  # Re-run when the SQL users' privileges or the MySQL global variables change. Both survive a db:reset, so these are
+  # the only routine reasons to re-run the script after `rake install`.
+  "sql_user_provisioner.rb" => {cmd: "bin/provision-mysql", dir: "../.."},
+  "database_server_variables.rb" => {cmd: "bin/provision-mysql", dir: "../.."},
 }.freeze
 
 NULL_SHA = /\A0+\z/

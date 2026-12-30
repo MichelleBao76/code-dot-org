@@ -21,7 +21,8 @@
   width: 100% !important;
 }
 
-.fullWidthField {
+// Outranks the min-width on MuiFormControl-root.
+label.fullWidthField {
   width: 100%;
   min-width: 0;
 
@@ -170,6 +171,21 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
+}
+
+.toggleWithHelper {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .toggleLabel {

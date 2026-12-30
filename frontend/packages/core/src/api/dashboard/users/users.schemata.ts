@@ -40,7 +40,7 @@ export const CurrentUserResponseSignedInSchema = z.object({
 
   // AI gating
   ai_chat_access_level: z.union([z.string(), z.number()]),
-  us_only_aichat_models_disabled: z.boolean(),
+  blocked_aichat_providers: z.array(z.string()),
   ai_rubrics_disabled: z.boolean().nullable(),
   ai_differentiation_enabled: z.boolean(),
   has_seen_ai_assessments_announcement: z.boolean(),
@@ -232,6 +232,7 @@ export const UserSettingsResponseSchema = z
     educator_role: z.string().nullable().optional(),
     educator_role_options: z.array(EducatorRoleOptionSchema).optional(),
     school_info: SchoolInfoSchema.nullable().optional(),
+    verified_teacher: z.boolean().optional(),
     integrations: IntegrationsSchema,
   })
   .transform(r => ({
@@ -266,5 +267,8 @@ export const UserSettingsResponseSchema = z
       educatorRoleOptions: r.educator_role_options,
     }),
     ...(r.school_info !== undefined && {schoolInfo: r.school_info}),
+    ...(r.verified_teacher !== undefined && {
+      verifiedTeacher: r.verified_teacher,
+    }),
     integrations: r.integrations,
   }));

@@ -5,7 +5,6 @@ import {
   WorldCell,
 } from '@cdo/apps/p5lab/spritelab/lab2/world';
 import {
-  chooseStartPattern,
   paintPattern,
   patternCells,
 } from '@cdo/apps/p5lab/spritelab/lab2/worldStartPattern';
@@ -69,6 +68,38 @@ describe('patternCells', () => {
     });
   });
 
+  it('draws a further character for each role the level names', () => {
+    const list = animations([
+      ['k2', 'secondCharacter', []],
+      ['k1', 'firstCharacter', []],
+    ]);
+    list.propsByKey.k2.role = 'friend';
+    list.propsByKey.k1.role = 'hero';
+    const cells = patternCells(list, 'hero', {F: 'friend', T: 'treasure'});
+    expect(cells.S).toEqual({image: 'firstCharacter', kind: 'sprite'});
+    expect(cells.F).toEqual({image: 'secondCharacter', kind: 'sprite'});
+    // No image carries the role yet: nothing to draw for its character.
+    expect(cells.T).toBeUndefined();
+  });
+
+  it("ignores a level's roles for 'S' and 'B', which are built in", () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const list = animations([
+      ['k2', 'secondCharacter', []],
+      ['k1', 'firstCharacter', []],
+    ]);
+    list.propsByKey.k2.role = 'friend';
+    // The level tries to point both letters at the friend.
+    const cells = patternCells(list, undefined, {S: 'friend', B: 'friend'});
+    // 'S' still draws the default sprite, the oldest one, not the friend.
+    expect(cells.S).toEqual({image: 'firstCharacter', kind: 'sprite'});
+    // 'B' still means the newest block, and there is no block here.
+    expect(cells.B).toBeUndefined();
+    // One warning per letter the level tried to redefine.
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
   it('offers only the characters it has images for', () => {
     expect(patternCells(animations([['k1', 'hero', []]]))).toEqual({
       S: {image: 'hero', kind: 'sprite'},
@@ -107,6 +138,52 @@ describe('paintPattern', () => {
     expect(occupied(painted)).toEqual(['0,0:ownBlock', '9,0:firstCharacter']);
   });
 
+  it('moves a lone sprite onto its mark while the world has no blocks', () => {
+    const placed = worldWith([[7, 4, cells.S]]);
+    const painted = paintPattern(placed, ['.S..', 'BBBB'], cells) as World;
+    expect(occupied(painted)).toEqual([
+      '8,1:firstCharacter',
+      '9,0:newBlock',
+      '9,1:newBlock',
+      '9,2:newBlock',
+      '9,3:newBlock',
+    ]);
+  });
+
+  it('leaves a lone sprite off its mark once blocks exist', () => {
+    const placed = worldWith([
+      [7, 4, cells.S],
+      [0, 0, {image: 'ownBlock', kind: 'block'}],
+    ]);
+    expect(paintPattern(placed, ['.S..', 'BBBB'], cells)).toBeNull();
+  });
+
+  it('leaves another sprite alone when the named image is absent', () => {
+    const placed = worldWith([[7, 4, {image: 'theirs', kind: 'sprite'}]]);
+    expect(paintPattern(placed, ['.S..', '....'], cells)).toBeNull();
+  });
+
+  it('changes nothing when the sprite already stands on its mark', () => {
+    const placed = worldWith([
+      [8, 1, cells.S],
+      [9, 0, cells.B],
+    ]);
+    expect(paintPattern(placed, ['.S..', 'B...'], cells)).toBeNull();
+  });
+
+  it('leaves a sprite where it is once the world holds two of it', () => {
+    const placed = worldWith([
+      [7, 4, cells.S],
+      [7, 5, cells.S],
+    ]);
+    expect(paintPattern(placed, ['.S..', '....'], cells)).toBeNull();
+  });
+
+  it('never moves blocks', () => {
+    const placed = worldWith([[0, 0, cells.B]]);
+    expect(paintPattern(placed, ['B'], cells)).toBeNull();
+  });
+
   it('never overwrites an occupied cell', () => {
     const placed = worldWith([[9, 0, {image: 'theirs', kind: 'sprite'}]]);
     expect(paintPattern(placed, ['S'], cells)).toBeNull();
@@ -129,49 +206,5 @@ describe('paintPattern', () => {
     const rows = painted.grid.filter(cells => cells.some(Boolean)).length;
     expect(rows).toBe(10);
     expect(painted.grid[0].filter(Boolean)).toHaveLength(10);
-  });
-});
-
-describe('chooseStartPattern', () => {
-  const one = ['..S.', 'BBBB'];
-  const layouts = [
-    ['A...', 'BBBB'],
-    ['.B..', 'BBBB'],
-    ['..C.', 'BBBB'],
-  ];
-
-  it('passes a single pattern through', () => {
-    expect(chooseStartPattern(one, 'abc')).toBe(one);
-    expect(chooseStartPattern(undefined, 'abc')).toBeUndefined();
-    expect(chooseStartPattern([], 'abc')).toBeUndefined();
-  });
-
-  it('picks one layout by the channel, the same one every time', () => {
-    const picked = chooseStartPattern(layouts, 'channel-one');
-    expect(layouts).toContain(picked);
-    expect(chooseStartPattern(layouts, 'channel-one')).toBe(picked);
-  });
-
-  it('spreads channels over the layouts', () => {
-    const picks = new Set(
-      Array.from({length: 40}, (_, i) =>
-        chooseStartPattern(layouts, `channel-${i}`)
-      )
-    );
-    expect(picks.size).toBe(layouts.length);
-  });
-
-  it('spreads real channel ids, whose last characters repeat', () => {
-    // Base64 without padding: a 22-character id ends in one of four letters.
-    const ids = Array.from(
-      {length: 40},
-      (_, i) => `${i.toString(36).padStart(21, 'x')}${'AQgw'[i % 4]}`
-    );
-    const picks = new Set(ids.map(id => chooseStartPattern(layouts, id)));
-    expect(picks.size).toBe(layouts.length);
-  });
-
-  it('takes the first layout with no channel', () => {
-    expect(chooseStartPattern(layouts, undefined)).toBe(layouts[0]);
   });
 });

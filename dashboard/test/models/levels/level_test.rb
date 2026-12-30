@@ -1496,6 +1496,46 @@ class LevelTest < ActiveSupport::TestCase
     assert_nil properties["showRubric"]
   end
 
+  # A fresh hash each time: the model edits predict settings in place when saving.
+  def read_only_predict_settings
+    {'isPredictLevel' => true, 'solution' => 'x', 'questionType' => 'freeResponse', 'codeEditableAfterSubmit' => false}
+  end
+
+  test "uses_projects? is true for a channel-backed level and for a project level" do
+    assert create(:pythonlab).uses_projects?
+    assert create(:weblab2, is_project_level: true).uses_projects?
+    refute create(:level, game: create(:game, app: 'maze')).uses_projects?
+  end
+
+  test "usesProjects is a boolean for a level backed by a project template, never the template itself" do
+    template = create(:pythonlab)
+    level = create(:pythonlab, project_template_level_name: template.name)
+    assert_equal template, level.project_template_level
+
+    assert_equal true, level.channel_backed?
+    assert_equal true, level.uses_projects?
+    assert_equal true, level.summarize_for_lab2_properties(nil)[:usesProjects]
+  end
+
+  test "uses_projects? is false for a predict level whose code is never editable" do
+    [:pythonlab, :music, :weblab2, :javalab].each do |type|
+      level = create(type, predict_settings: read_only_predict_settings)
+      assert level.predict_level?, type
+      refute level.uses_projects?, type
+    end
+  end
+
+  test "uses_projects? is true for a predict level whose code is editable after submit" do
+    level = create(:pythonlab, predict_settings: read_only_predict_settings.merge('codeEditableAfterSubmit' => true))
+    assert level.uses_projects?
+  end
+
+  test "summarize_for_lab2_properties reports usesProjects from uses_projects?" do
+    assert_equal true, create(:pythonlab).summarize_for_lab2_properties(nil)[:usesProjects]
+    read_only_predict = create(:pythonlab, predict_settings: read_only_predict_settings)
+    assert_equal false, read_only_predict.summarize_for_lab2_properties(nil)[:usesProjects]
+  end
+
   test "summarize_for_lab2_properties omits levelbuilder generator state" do
     script = create(:script, :in_single_unit_course)
     lesson_group = create(:lesson_group, script: script)
@@ -1508,6 +1548,34 @@ class LevelTest < ActiveSupport::TestCase
     assert_equal 'Do it.', properties["longInstructions"]
     assert_nil properties["generateOutline"]
     assert_nil properties["generateSuppliedCode"]
+  end
+
+  test "summarize_for_lab2_properties marks long instructions without a translation as untranslated" do
+    level = create(:music, long_instructions: 'Drag a block.')
+
+    properties = with_locale('es-MX') {level.summarize_for_lab2_properties(nil).stringify_keys}
+
+    assert_equal 'Drag a block.', properties["longInstructions"]
+    assert properties["longInstructionsUntranslated"]
+  end
+
+  test "summarize_for_lab2_properties leaves translated long instructions unmarked" do
+    level_name = 'test_lab2_translated_instructions'
+    I18n.backend.store_translations :'es-MX', {'data' => {'long_instructions' => {level_name => 'Arrastra un bloque.'}}}
+    level = create(:music, name: level_name, long_instructions: 'Drag a block.')
+
+    properties = with_locale('es-MX') {level.summarize_for_lab2_properties(nil).stringify_keys}
+
+    assert_equal 'Arrastra un bloque.', properties["longInstructions"]
+    refute properties.key?("longInstructionsUntranslated")
+  end
+
+  test "summarize_for_lab2_properties leaves English long instructions unmarked" do
+    level = create(:music, long_instructions: 'Drag a block.')
+
+    properties = level.summarize_for_lab2_properties(nil).stringify_keys
+
+    refute properties.key?("longInstructionsUntranslated")
   end
 
   test "student_properties drops every generate_* property and generate_fields keeps them" do
@@ -1734,13 +1802,13 @@ class LevelTest < ActiveSupport::TestCase
     end
   end
 
-  test 'ui_test_name? detects the "UI Test " prefix' do
-    assert Level.ui_test_name?('UI Test Some Level')
-    assert Level.ui_test_name?('ui test lowercase')
-    refute Level.ui_test_name?('Some Level')
-    refute Level.ui_test_name?('My UI Test Level')
-    refute Level.ui_test_name?('UI Testless')
-    refute Level.ui_test_name?(nil)
+  test 'ui_test_partition_name? detects the "UI Test " prefix' do
+    assert Level.ui_test_partition_name?('UI Test Some Level')
+    assert Level.ui_test_partition_name?('ui test lowercase')
+    refute Level.ui_test_partition_name?('Some Level')
+    refute Level.ui_test_partition_name?('My UI Test Level')
+    refute Level.ui_test_partition_name?('UI Testless')
+    refute Level.ui_test_partition_name?(nil)
 
     assert create(:level, name: 'UI Test predicate probe').ui_test?
     refute create(:level, name: 'Regular predicate probe').ui_test?
@@ -1770,6 +1838,7 @@ class LevelTest < ActiveSupport::TestCase
     prod_level = create(:level, name: 'LevelTest levelbuilder guard')
 
     CDO.stubs(:rack_env).returns(:levelbuilder)
+    CDO.stubs(:running_web_application?).returns(true)
 
     refute build(:level, name: 'UI Test LevelTest levelbuilder create').valid?
 
@@ -1788,6 +1857,60 @@ class LevelTest < ActiveSupport::TestCase
     prod_level.notes = 'edited'
     assert prod_level.valid?
     assert prod_level.destroy
+  end
+
+  test 'standalone partition levels cannot be changed on levelbuilder, except by a seed' do
+    project = create(:level, name: 'New LevelTest Levelbuilder Project')
+    subproject = create(:level, name: 'LevelTest Levelbuilder Subproject')
+    prod_level = create(:level, name: 'LevelTest levelbuilder standalone lock')
+
+    CDO.stubs(:rack_env).returns(:levelbuilder)
+    CDO.stubs(:running_web_application?).returns(true)
+
+    refute build(:level, name: 'New LevelTest Levelbuilder Created Project').valid?
+    project.notes = 'edited'
+    refute project.valid?
+    assert_includes project.errors.full_messages.first, 'levelbuilder'
+    subproject.notes = 'edited'
+    refute subproject.valid?, 'the lock covers levels the yml does not name'
+    refute project.reload.destroy
+    refute project.destroyed?
+    prod_level.name = 'LevelTest levelbuilder standalone lock Subproject'
+    refute prod_level.valid?, 'renaming a level into the partition is refused too'
+
+    # a seed runs outside the web application and loads new and changed
+    # levels from the repo, with validations
+    CDO.stubs(:running_web_application?).returns(false)
+    Level.import!([{name: 'LevelTest Levelbuilder Seeded Subproject'}])
+    project.reload.notes = 'seeded'
+    assert project.valid?
+  end
+
+  test 'cannot rename a level into or out of the standalone partition while attached to another level' do
+    child = create(:level, name: 'LevelTest Attached Subproject')
+    parent = create(:level, name: 'New LevelTest Attached Project', child_levels: [child])
+
+    child.name = 'LevelTest Attached Plain Child'
+    refute child.valid?
+    assert_includes child.errors[:name].first, 'another partition'
+
+    parent.name = 'LevelTest Attached Plain Parent'
+    refute parent.valid?
+
+    # renames within the standalone partition are unaffected
+    child.reload.name = 'LevelTest Attached Renamed Subproject'
+    assert child.valid?
+  end
+  test 'a name may match only one partition rule' do
+    ['UI Test LevelTest Probe Subproject', 'ui test levelTest lowercase subproject'].each do |name|
+      level = build(:level, name: name)
+      refute level.valid?
+      assert_includes level.errors[:name].first, 'only one partition rule'
+    end
+
+    level = create(:level, name: 'LevelTest one rule probe')
+    level.name = 'UI Test LevelTest Probe Subproject'
+    refute level.valid?
   end
 
   test 'cannot rename a level across the UI Test boundary while attached to another level' do

@@ -1,4 +1,4 @@
-import {SimpleDropdown} from '@code-dot-org/component-library/dropdown';
+import {MuiSimpleDropdown as SimpleDropdown} from '@code-dot-org/component-library/dropdown';
 import classNames from 'classnames';
 import PropTypes from 'prop-types';
 import React from 'react';
@@ -39,11 +39,15 @@ function UnitSelectorV2({
   onUserUnitChange,
 }) {
   // Reload courses with progress when selected section changes.
+  // Guard on !isLoadingSectionData: sectionId updates before section data
+  // arrives, so without this guard the effect fires for the old section,
+  // sets isLoadingCoursesWithProgress=true, and blocks the correct section's
+  // load when the effect refires.
   React.useEffect(() => {
-    if (sectionId) {
+    if (sectionId && !isLoadingSectionData) {
       asyncLoadCoursesWithProgress();
     }
-  }, [sectionId, asyncLoadCoursesWithProgress]);
+  }, [sectionId, isLoadingSectionData, asyncLoadCoursesWithProgress]);
 
   const onSelectUnit = React.useCallback(
     e => {
@@ -102,8 +106,8 @@ function UnitSelectorV2({
     // Keep the label on screen while the course list loads. SimpleDropdown
     // renders it only once there is a <select> to label, so without this the
     // label disappears for the length of the fetch and everything below it
-    // jumps down when the dropdown finally arrives. loadingLabel mirrors what
-    // .dropdownLabel resolves to at size="s", so the two are the same height.
+    // jumps down when the dropdown finally arrives. loadingLabel mirrors the
+    // dropdown's own label at size="s", so the two are the same height.
     return (
       <div>
         <span className={styles.loadingLabel}>{labelText}</span>

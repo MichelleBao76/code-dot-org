@@ -1,14 +1,17 @@
 /**
  * Design-system MUI module augmentations: Button, IconButton, and
- * Breadcrumbs custom sizes, colors, and variants; anchor attrs on
- * ButtonOwnProps; Typography variants matching the design-system type scale;
- * and the MuiFooter custom component slot declarations.
+ * Breadcrumbs custom sizes, colors, and variants; the field's `extraSmall`
+ * and `large` sizes and `white` color on FormControl and InputBase; anchor
+ * attrs on ButtonOwnProps; Typography variants matching the design-system
+ * type scale; and the MuiFooter custom component slot declarations.
  */
 
 import '@mui/material/Button';
 import '@mui/material/IconButton';
 import '@mui/material/Breadcrumbs';
 import '@mui/material/Tooltip';
+import '@mui/material/FormControl';
+import '@mui/material/InputBase';
 
 import type {CSSInterpolation, Theme} from '@mui/material/styles';
 
@@ -25,6 +28,8 @@ declare module '@mui/material/Button' {
   interface ButtonPropsColorOverrides {
     white: true;
     tertiary: true;
+    /** Contained only. Outlined and text orange use that variant's primary styles. */
+    orange: true;
   }
 }
 
@@ -59,6 +64,30 @@ declare module '@mui/material/IconButton' {
 
   interface IconButtonOwnProps {
     variant?: 'contained' | 'outlined' | 'text';
+  }
+}
+
+// MuiTextField and MuiSimpleDropdown map the legacy sizes and white color
+// onto these; only MuiSimpleDropdown uses extraSmall.
+declare module '@mui/material/FormControl' {
+  interface FormControlPropsSizeOverrides {
+    extraSmall: true;
+    large: true;
+  }
+
+  interface FormControlPropsColorOverrides {
+    white: true;
+  }
+}
+
+declare module '@mui/material/InputBase' {
+  interface InputBasePropsSizeOverrides {
+    extraSmall: true;
+    large: true;
+  }
+
+  interface InputBasePropsColorOverrides {
+    white: true;
   }
 }
 

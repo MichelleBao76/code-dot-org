@@ -1,4 +1,4 @@
-import {CheckboxDropdown} from '@code-dot-org/component-library/dropdown';
+import {MuiCheckboxDropdown as CheckboxDropdown} from '@code-dot-org/component-library/dropdown';
 import {Button as MuiButton, Typography} from '@mui/material';
 import React, {useCallback, ChangeEvent} from 'react';
 
@@ -95,6 +95,7 @@ const CourseOfferingsFilters = <TFilterKey extends string = string>({
               onClearAll={() => onClearAllOfOneFilter(typedName)}
               selectAllText={i18n.selectAll()}
               clearAllText={i18n.clearAll()}
+              doneText="Done"
               size="s"
             />
           );

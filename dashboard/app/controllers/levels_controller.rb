@@ -13,6 +13,10 @@ class LevelsController < ApplicationController
   load_and_authorize_resource except: [:create]
 
   before_action :set_level, only: [:show, :edit, :update, :destroy, :build_quiz_questions]
+  before_action :refuse_engineering_owned_level_edits, only: [
+    :edit, :edit_blocks, :edit_exemplar,
+    :update, :update_blocks, :update_properties, :update_start_code, :update_exemplar_code, :update_bubble_choice_settings, :destroy
+  ]
 
   LEVELS_PER_PAGE = 30
 
@@ -187,7 +191,10 @@ class LevelsController < ApplicationController
     bubble_choice_parents = BubbleChoice.parent_levels(@level.name)
     any_parent_in_script = bubble_choice_parents.any? {|pl| pl.script_levels.any?}
     @in_script = @level.script_levels.any? || any_parent_in_script
-    @standalone = ProjectsController::STANDALONE_PROJECTS.values.pluck(:name).include?(@level.name)
+    @standalone = Level.standalone_partition_name?(@level.name)
+    # The header label shows only in a simple-progress unit's header.
+    @show_header_label = @level.header_label.present? ||
+      @level.script_levels.map(&:script).compact.any?(&:simple_progress?)
     if @level.is_a? Applab
       @dataset_library_manifest = DatablockStorageLibraryManifest.instance.library_manifest
     end
@@ -224,7 +231,6 @@ class LevelsController < ApplicationController
   # Expects params[:type] which can be either 'toolbox_blocks' or 'start_blocks'
   # Javalab also uses this route to edit starter code, and sets the type param
   # to 'start_sources'.
-  # Widget2 also uses this route to edit widget2 starter code, with type "widget2_sources'.
   def edit_blocks
     type = params[:type]
     blocks_xml = @level.properties[type].presence || @level[type] || EMPTY_XML
@@ -592,13 +598,11 @@ class LevelsController < ApplicationController
       script_level = ScriptLevel.find_by(id: params[:scriptLevelId].to_i)
     end
 
-    is_standalone_project = ProjectsController::STANDALONE_PROJECTS.values.pluck(:name).include?(@level.name)
+    is_level_editable = !@level.immutable_on_levelbuilder?
 
-    # Curriculum writers rarely need to edit STANDALONE_PROJECTS levels, and accidental edits to these levels
-    # can be quite disruptive. As a workaround you can navigate directly to the edit url for these levels.
     # We allow editing from the test environment to enable UI testing of the edit page.
-    if (Rails.application.config.levelbuilder_mode || rack_env?(:test)) && !is_standalone_project
-      can_edit_level = can? :edit, @level
+    if Rails.application.config.levelbuilder_mode || rack_env?(:test)
+      can_edit_level = can?(:edit, @level) && is_level_editable
 
       if can_edit_level
         links[@level.name] << {text: '[E]dit', url: edit_level_path(@level), access_key: 'e'}
@@ -672,11 +676,23 @@ class LevelsController < ApplicationController
     render json: {
       links: links,
       can_clone: can?(:clone, @level),
-      can_delete: can?(:delete, @level),
+      can_delete: can?(:delete, @level) && is_level_editable,
       level_name: @level.name,
       script_level_path_links: script_level_path_links,
       parent_level_path_links: parent_level_path_links
     }
+  end
+
+  # Engineering-owned levels (UI test and standalone project partitions) are
+  # changed by pull request, never from levelbuilder's web application.
+  private def refuse_engineering_owned_level_edits
+    return unless @level&.immutable_on_levelbuilder?
+
+    if request.get?
+      render :engineering_owned, status: :forbidden
+    else
+      render plain: "#{@level.name} cannot be updated on levelbuilder. Changes are only made via pull requests.", status: :forbidden
+    end
   end
 
   # Use callbacks to share common setup or constraints between actions.
@@ -764,7 +780,7 @@ class LevelsController < ApplicationController
     # Parse a few specific JSON fields used by modern (Lab2) labs so that they are
     # stored in the database as a first-order member of the properties JSON, rather
     # than simply as a string of JSON belonging to a single property.
-    [:level_data, :aichat_settings, :validations, :panels, :predict_settings, :product_tours, :exemplar_settings, :ai_tutor_prompt_settings, :widget2].each do |key|
+    [:level_data, :aichat_settings, :validations, :panels, :predict_settings, :product_tours, :exemplar_settings, :ai_tutor_prompt_settings, :widget2, :level_mode].each do |key|
       level_params[key] = JSON.parse(level_params[key]) if level_params[key]
     end
     # Delete validations from level data if present. We'll use the validations in level properties instead.

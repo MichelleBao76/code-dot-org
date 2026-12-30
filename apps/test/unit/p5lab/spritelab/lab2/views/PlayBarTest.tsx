@@ -1,29 +1,22 @@
 import {fireEvent, render, screen} from '@testing-library/react';
 import React from 'react';
 
-import PlayBar from '@cdo/apps/p5lab/spritelab/lab2/views/components/PlayBar';
+import {ArrowCross} from '@cdo/apps/p5lab/spritelab/lab2/views/components/PlayBar';
+import {
+  GAME_KEY_CODES,
+  GameKey,
+} from '@cdo/apps/p5lab/spritelab/lab2/views/playBar';
 
-// The arrow key events reaching window; a fired Enter bubbles there too.
+// Records each `onGameKey` call as a key event type and legacy key code,
+// such as 'keydown:37'.
 const keyEvents = () => {
   const seen: string[] = [];
-  const record = (e: Event) => {
-    const {type, keyCode} = e as KeyboardEvent;
-    if (keyCode >= 37 && keyCode <= 40) {
-      seen.push(`${type}:${keyCode}`);
-    }
-  };
-  window.addEventListener('keydown', record);
-  window.addEventListener('keyup', record);
-  return {
-    seen,
-    stop: () => {
-      window.removeEventListener('keydown', record);
-      window.removeEventListener('keyup', record);
-    },
-  };
+  const onGameKey = (key: GameKey, down: boolean) =>
+    seen.push(`${down ? 'keydown' : 'keyup'}:${GAME_KEY_CODES[key]}`);
+  return {seen, onGameKey};
 };
 
-describe('PlayBar', () => {
+describe('ArrowCross keys', () => {
   let keys: ReturnType<typeof keyEvents>;
   beforeEach(() => {
     keys = keyEvents();
@@ -32,39 +25,8 @@ describe('PlayBar', () => {
     jest.restoreAllMocks();
   });
 
-  it('shows only Play when not playing', () => {
-    const onPlay = jest.fn();
-    render(<PlayBar playing={false} arrows="steer" onPlay={onPlay} />);
-    fireEvent.click(screen.getByRole('button', {name: 'Play'}));
-    expect(onPlay).toHaveBeenCalled();
-    expect(screen.queryByRole('button', {name: 'Left'})).toBeNull();
-  });
-
-  it('shows Stop and four arrows while playing a steering scene', () => {
-    const onStop = jest.fn();
-    render(
-      <PlayBar playing arrows="steer" onPlay={jest.fn()} onStop={onStop} />
-    );
-    fireEvent.click(screen.getByRole('button', {name: 'Stop'}));
-    expect(onStop).toHaveBeenCalled();
-    expect(
-      screen
-        .getAllByRole('button')
-        .map(button => button.getAttribute('aria-label') || button.textContent)
-    ).toEqual(['Stop', 'Left', 'Right', 'Up', 'Down']);
-  });
-
-  it('replaces up and down with Jump, and drops Stop with nowhere to go', () => {
-    render(<PlayBar playing arrows="jump" onPlay={jest.fn()} />);
-    expect(
-      screen
-        .getAllByRole('button')
-        .map(button => button.getAttribute('aria-label'))
-    ).toEqual(['Left', 'Jump', 'Right']);
-  });
-
   it('holds the key from pointer down to pointer up', () => {
-    render(<PlayBar playing arrows="jump" onPlay={jest.fn()} />);
+    render(<ArrowCross arrows="jump" onGameKey={keys.onGameKey} />);
     const jump = screen.getByRole('button', {name: 'Jump'});
     fireEvent.pointerDown(jump);
     fireEvent.pointerDown(jump);
@@ -75,7 +37,7 @@ describe('PlayBar', () => {
 
   it('taps the key for a click with no press of its own', () => {
     jest.useFakeTimers();
-    render(<PlayBar playing arrows="steer" onPlay={jest.fn()} />);
+    render(<ArrowCross arrows="steer" onGameKey={keys.onGameKey} />);
     const left = screen.getByRole('button', {name: 'Left'});
     fireEvent.click(left);
     expect(keys.seen).toEqual(['keydown:37']);
@@ -101,7 +63,7 @@ describe('PlayBar', () => {
       .spyOn(window, 'requestAnimationFrame')
       .mockImplementation(cb => frames.push(cb));
     const runFrame = () => frames.shift()?.(0);
-    render(<PlayBar playing arrows="steer" onPlay={jest.fn()} />);
+    render(<ArrowCross arrows="steer" onGameKey={keys.onGameKey} />);
     const left = screen.getByRole('button', {name: 'Left'});
 
     fireEvent.click(left);
@@ -118,7 +80,7 @@ describe('PlayBar', () => {
 
   it('lets a press that starts inside a tap keep the key', () => {
     jest.useFakeTimers();
-    render(<PlayBar playing arrows="steer" onPlay={jest.fn()} />);
+    render(<ArrowCross arrows="steer" onGameKey={keys.onGameKey} />);
     const left = screen.getByRole('button', {name: 'Left'});
     fireEvent.click(left);
     jest.advanceTimersByTime(50);
@@ -131,7 +93,7 @@ describe('PlayBar', () => {
 
   it('taps after a keyboard press, whose click never comes', () => {
     jest.useFakeTimers();
-    render(<PlayBar playing arrows="steer" onPlay={jest.fn()} />);
+    render(<ArrowCross arrows="steer" onGameKey={keys.onGameKey} />);
     const left = screen.getByRole('button', {name: 'Left'});
     fireEvent.keyDown(left, {key: 'Enter'});
     fireEvent.keyUp(left, {key: 'Enter'});
@@ -147,13 +109,30 @@ describe('PlayBar', () => {
 
   it('holds the key from Enter down to up, and releases when it goes away', () => {
     const {rerender} = render(
-      <PlayBar playing arrows="steer" onPlay={jest.fn()} />
+      <ArrowCross arrows="steer" onGameKey={keys.onGameKey} />
     );
     const down = screen.getByRole('button', {name: 'Down'});
     fireEvent.keyDown(down, {key: 'Enter'});
     expect(keys.seen).toEqual(['keydown:40']);
-    // Gravity switched on mid-press: the Down button is gone.
-    rerender(<PlayBar playing arrows="jump" onPlay={jest.fn()} />);
+    // The player gone mid-press: the cross goes with it.
+    rerender(<ArrowCross arrows="none" onGameKey={keys.onGameKey} />);
     expect(keys.seen).toEqual(['keydown:40', 'keyup:40']);
+  });
+
+  it('keeps a key held when it is given a new handler', () => {
+    const later: string[] = [];
+    const {rerender} = render(
+      <ArrowCross arrows="steer" onGameKey={keys.onGameKey} />
+    );
+    fireEvent.pointerDown(screen.getByRole('button', {name: 'Left'}));
+    rerender(
+      <ArrowCross
+        arrows="steer"
+        onGameKey={(key, down) => later.push(`${key}:${down}`)}
+      />
+    );
+    expect(keys.seen).toEqual(['keydown:37']);
+    fireEvent.pointerUp(screen.getByRole('button', {name: 'Left'}));
+    expect(later).toEqual(['left:false']);
   });
 });

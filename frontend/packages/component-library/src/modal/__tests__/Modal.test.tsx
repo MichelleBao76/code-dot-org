@@ -1,4 +1,4 @@
-import {render, screen, fireEvent} from '@testing-library/react';
+import {render, screen, fireEvent, waitFor} from '@testing-library/react';
 import {vi} from 'vitest';
 
 import Modal, {ModalProps} from './../index';
@@ -76,6 +76,116 @@ describe('Modal Component', () => {
     expect(screen.getByText('Custom Bottom Content')).toBeInTheDocument();
   });
 
+  const controlNames = () =>
+    Array.from(
+      screen.getByRole('dialog').querySelectorAll('a, button, input'),
+    ).map(el => el.getAttribute('aria-label') || el.textContent);
+
+  it('should put startActions before the buttons, and the close button last', () => {
+    render(
+      <Modal
+        {...defaultProps}
+        secondaryButtonProps={{children: 'Secondary Action'}}
+        startActions={
+          <>
+            <a href="#help">Help</a>
+            <input type="checkbox" aria-label="Remember" />
+          </>
+        }
+      />,
+    );
+    expect(controlNames()).toEqual([
+      'Help',
+      'Remember',
+      'Secondary Action',
+      'Primary Action',
+      'Close modal',
+    ]);
+  });
+
+  it('should keep the button order without startActions', () => {
+    render(
+      <Modal
+        {...defaultProps}
+        secondaryButtonProps={{children: 'Secondary Action'}}
+      />,
+    );
+    expect(controlNames()).toEqual([
+      'Secondary Action',
+      'Primary Action',
+      'Close modal',
+    ]);
+  });
+
+  it('should give startActions first focus on mount', async () => {
+    render(<Modal {...defaultProps} startActions={<a href="#help">Help</a>} />);
+    await waitFor(() =>
+      expect(screen.getByRole('link', {name: 'Help'})).toHaveFocus(),
+    );
+  });
+
+  it('should render customBottomContent after the action buttons', () => {
+    render(
+      <Modal
+        {...defaultProps}
+        customBottomContent={<button type="button">Bottom</button>}
+      />,
+    );
+    expect(controlNames()).toEqual(['Primary Action', 'Bottom', 'Close modal']);
+  });
+
+  describe('when the content overflows', () => {
+    // jsdom lays nothing out; these shadow Element's zero getters.
+    const proto = HTMLElement.prototype;
+
+    beforeEach(() => {
+      Object.defineProperty(proto, 'scrollHeight', {
+        configurable: true,
+        get() {
+          return this.querySelector('#dsco-dialog-description') ? 500 : 0;
+        },
+      });
+      Object.defineProperty(proto, 'clientHeight', {
+        configurable: true,
+        get: () => 200,
+      });
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(proto, 'scrollHeight');
+      Reflect.deleteProperty(proto, 'clientHeight');
+    });
+
+    it('should leave the tab stop to a control in the content', async () => {
+      render(
+        <Modal {...defaultProps} customContent={<input aria-label="Name" />} />,
+      );
+      const content = screen.getByText(defaultProps.description!).parentElement;
+      expect(content).toHaveAttribute('tabindex', '-1');
+      await waitFor(() =>
+        expect(screen.getByRole('textbox', {name: 'Name'})).toHaveFocus(),
+      );
+    });
+
+    it('should make the content a tab stop and focus it first', async () => {
+      render(<Modal {...defaultProps} />);
+      const content = screen.getByText(defaultProps.description!).parentElement;
+      expect(content).toHaveAttribute('tabindex', '0');
+      await waitFor(() => expect(content).toHaveFocus());
+    });
+  });
+
+  it('should keep the content out of the tab order when it fits', async () => {
+    render(<Modal {...defaultProps} />);
+    const content = screen.getByText(defaultProps.description!).parentElement;
+    expect(content).toHaveAttribute('tabindex', '-1');
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', {name: 'Primary Action'}),
+      ).toHaveFocus(),
+    );
+  });
+
   it('should apply accessibility attributes', () => {
     render(<Modal {...defaultProps} />);
     const modal = screen.getByRole('dialog');
@@ -129,13 +239,15 @@ describe('Modal Component', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('should focus the first button on mount and restore focus on unmount', () => {
+  it('should focus the first button once entered and restore focus on unmount', async () => {
     const opener = document.createElement('button');
     document.body.appendChild(opener);
     opener.focus();
     const {unmount} = render(<Modal {...defaultProps} />);
-    expect(document.activeElement).toBe(
-      screen.getByRole('button', {name: 'Primary Action'}),
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', {name: 'Primary Action'}),
+      ).toHaveFocus(),
     );
     unmount();
     expect(document.activeElement).toBe(opener);

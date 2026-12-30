@@ -61,6 +61,18 @@
       "properties": {
         "enabled": {"type": "boolean"},
         "replicas": {"type": "integer", "minimum": 0},
+        "autoscaling": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "minReplicas": {"type": "integer", "minimum": 1},
+            "maxReplicas": {"type": "integer", "minimum": 1},
+            "jobsPerReplica": {"type": "integer", "minimum": 1},
+            "pollingInterval": {"type": "integer", "minimum": 1},
+            "awsRegion": {"type": "string", "minLength": 1}
+          }
+        },
         "priorityMode": {},
         "terminationGracePeriodSeconds": {"type": "integer", "minimum": 0},
         "command": {"$ref": "#/definitions/stringList"},
@@ -118,6 +130,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "stubSecrets": {"type": "boolean"},
         "mounts": {
           "type": "object",
           "additionalProperties": false,
@@ -134,6 +147,18 @@
               }
             }
           }
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": {"type": "boolean"},
+        "name": {"type": "string", "minLength": 1},
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {"type": "string"}
         }
       }
     },

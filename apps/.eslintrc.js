@@ -70,7 +70,6 @@ module.exports = {
     gtag: 'readonly',
     Gamelab: 'readonly',
     google: 'readonly',
-    Handsontable: 'readonly',
     hocYear: 'readonly',
     IN_STORYBOOK: 'readonly',
     IN_UNIT_TEST: 'readonly',
@@ -199,21 +198,60 @@ module.exports = {
               'DSCO Typography is deprecated. Use MUI Typography from @mui/material instead. From the apps directory (cd apps), run: npx jscodeshift -t ./tools/codemod/typography-to-mui.js "src" --parser=tsx --extensions=tsx,ts,jsx,js',
           },
           {
-            name: '@code-dot-org/component-library/button',
-            message:
-              'DSCO Button is deprecated. Use MUI Button from @mui/material instead. Codemod available: cd frontend/packages/component-library && yarn codemod:buttons <path>',
-          },
-          {
-            name: '@code-dot-org/component-library/dialog',
+            name: '@code-dot-org/component-library/dropdown',
             importNames: [
-              'Dialog',
-              'CustomDialog',
+              'SimpleDropdown',
+              'SimpleDropdownProps',
               'default',
-              'DialogProps',
-              'CustomDialogProps',
+              'CustomDropdown',
+              'CustomDropdownProps',
+              'ActionDropdown',
+              'ActionDropdownProps',
+              'CheckboxDropdown',
+              'CheckboxDropdownProps',
+              'IconDropdown',
+              'IconDropdownProps',
             ],
             message:
-              'DSCO Dialog is deprecated. Import MuiDialog / MuiCustomDialog (and MuiDialogProps / MuiCustomDialogProps) from the same path instead. Codemod available: cd frontend/packages/component-library && yarn codemod:dialog <path>',
+              'DSCO SimpleDropdown, CustomDropdown, ActionDropdown, CheckboxDropdown and IconDropdown are deprecated. Import the Mui-prefixed name (MuiSimpleDropdown, MuiCustomDropdown, ...) and its Props type from the same path instead. Codemods available: frontend/packages/component-library/codemods/simpleDropdown-to-mui.ts and menuDropdowns-to-mui.ts; see codemods/README.md there',
+          },
+          {
+            name: '@code-dot-org/component-library/dropdown/actionDropdown',
+            importNames: [
+              'default',
+              'ActionDropdownProps',
+              'ActionDropdownOption',
+            ],
+            message:
+              'DSCO ActionDropdown is deprecated. Import MuiActionDropdown (and MuiActionDropdownProps / MuiActionDropdownOption) from the same path instead. Codemod available: frontend/packages/component-library/codemods/menuDropdowns-to-mui.ts; see codemods/README.md there',
+          },
+          {
+            name: '@code-dot-org/component-library/dropdown/checkboxDropdown',
+            importNames: [
+              'default',
+              'CheckboxDropdownProps',
+              'CheckboxDropdownOption',
+            ],
+            message:
+              'DSCO CheckboxDropdown is deprecated. Import MuiCheckboxDropdown (and MuiCheckboxDropdownProps / MuiCheckboxDropdownOption) from the same path instead. Codemod available: frontend/packages/component-library/codemods/menuDropdowns-to-mui.ts; see codemods/README.md there',
+          },
+          {
+            name: '@code-dot-org/component-library/dropdown/iconDropdown',
+            importNames: ['default', 'IconDropdownProps', 'IconDropdownOption'],
+            message:
+              'DSCO IconDropdown is deprecated. Import MuiIconDropdown (and MuiIconDropdownProps / MuiIconDropdownOption) from the same path instead. Codemod available: frontend/packages/component-library/codemods/menuDropdowns-to-mui.ts; see codemods/README.md there',
+          },
+          {
+            name: '@code-dot-org/component-library/dropdown/simpleDropdown',
+            importNames: ['SimpleDropdown', 'SimpleDropdownProps', 'default'],
+            message:
+              'DSCO SimpleDropdown is deprecated. Import MuiSimpleDropdown (and MuiSimpleDropdownProps) from the same path instead. Codemod available: frontend/packages/component-library/codemods/simpleDropdown-to-mui.ts; see codemods/README.md there',
+          },
+          {
+            name: '@code-dot-org/component-library/textField',
+            importNames: ['default', 'TextFieldProps'],
+            message:
+              "DSCO TextField is deprecated. Use import {MuiTextField as TextField} from '@code-dot-org/component-library/textField'. To move a file, run the codemod frontend/packages/component-library/codemods/textField-to-mui.ts.",
           },
         ],
         patterns: [
@@ -222,6 +260,15 @@ module.exports = {
             message: 'Use jest matchers instead of chai',
           },
         ],
+      },
+    ],
+    'no-restricted-syntax': [
+      'error',
+      {
+        selector:
+          "ImportDeclaration:matches([source.value='@code-dot-org/component-library/accordion'], [source.value='@code-dot-org/component-library/accordion/faqAccordion']) > :matches(ImportSpecifier[imported.name=/^Mui/], ImportSpecifier[local.name=/^Mui/], ImportDefaultSpecifier[local.name=/^Mui/]), ExportNamedDeclaration:matches([source.value='@code-dot-org/component-library/accordion'], [source.value='@code-dot-org/component-library/accordion/faqAccordion']) > ExportSpecifier:matches([local.name=/^Mui/], [exported.name=/^Mui/])",
+        message:
+          "The package's accordion wrappers keep their plain names: Accordion, FAQAccordion, AccordionProps, AccordionItem, FAQAccordionProps, FAQAccordionItem. MuiAccordion names MUI's own part: import {Accordion as MuiAccordion} from '@mui/material'.",
       },
     ],
     'react/forbid-dom-props': [
@@ -251,6 +298,9 @@ module.exports = {
       plugins: ['@typescript-eslint'],
       extends: ['plugin:@typescript-eslint/recommended'],
       rules: {
+        // ts-loader's ES5 output drops the prototype of an Error subclass;
+        // Babel wraps native constructors, so .js and .jsx files are unaffected.
+        'cdo-custom-rules/error-subclass-prototype': 'error',
         // We can rely on typescript types instead of prop types
         'react/prop-types': 'off',
         '@typescript-eslint/no-unused-vars': ['error', {args: 'none'}],

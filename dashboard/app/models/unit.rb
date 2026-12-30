@@ -131,7 +131,7 @@ class Unit < ApplicationRecord
           :resources,
           :vocabularies,
           :programming_expressions,
-          :objectives,
+          {objectives: :objectives_script_levels},
           {rubric: {learning_goals: :learning_goal_evidence_levels}},
           :standards,
           :opportunity_standards,
@@ -347,6 +347,7 @@ class Unit < ApplicationRecord
     generate_authoring_rules
     simple_progress
     simple_progress_image
+    tutor_plus_available
   )
 
   def self.starwars_unit
@@ -1130,8 +1131,6 @@ class Unit < ApplicationRecord
   # Update strings and serialize changes to .script file
   def update_text(unit_params, metadata_i18n, general_params)
     unit_name = unit_params[:name]
-    # Check if TTS has been turned on for a unit. If so we will need to generate all the TTS for that unit after updating
-    need_to_update_tts = general_params[:tts] && !tts
 
     begin
       lesson_groups = general_params[:lesson_groups]
@@ -1157,7 +1156,6 @@ class Unit < ApplicationRecord
     end
     update_teacher_resources(general_params[:resourceIds])
     update_student_resources(general_params[:studentResourceIds])
-    tts_update(update_all: true) if need_to_update_tts
     begin
       if Rails.application.config.levelbuilder_mode
         unit = Unit.find_by_name(unit_name)
@@ -1340,11 +1338,16 @@ class Unit < ApplicationRecord
     existing_i18n.deep_merge(lessons_i18n).deep_merge!(metadata_i18n)
   end
 
+  # Must equal the `tutorialID` of this unit's entry in the Hour of AI Contentful space.
+  def hoc_tutorial_code
+    get_original_unit_group&.name || name
+  end
+
   def hoc_finish_url
     if name == Unit::HOC_2013_NAME
       CDO.studio_url('/api/hour/finish')
     else
-      CDO.studio_url("/api/hour/finish/#{name}")
+      CDO.studio_url("/api/hour/finish/#{hoc_tutorial_code}")
     end
   end
 
@@ -1479,6 +1482,7 @@ class Unit < ApplicationRecord
         tts: tts?,
         simpleProgress: simple_progress?,
         simpleProgressImage: simple_progress_image,
+        tutorPlusAvailable: tutor_plus_available?,
         deprecated: deprecated?,
         is_migrated: is_migrated?,
         scriptPath: unit_path,
@@ -1816,7 +1820,8 @@ class Unit < ApplicationRecord
       :include_student_lesson_plans,
       :use_legacy_lesson_plans,
       :enable_blockly_keyboard_navigation,
-      :simple_progress
+      :simple_progress,
+      :tutor_plus_available,
     ]
 
     result = {}
@@ -1891,7 +1896,8 @@ class Unit < ApplicationRecord
         path: link(unit_group_unit: unit_group_unit),
         lesson_extras_available: lesson_extras_available?,
         text_to_speech_enabled: text_to_speech_enabled?,
-        position: unit_group_units&.first&.position,
+        position: unit_group_unit&.position || unit_group_units&.first&.position,
+        hide_within_course: hide_within_course,
         requires_verified_instructor: requires_verified_instructor?
       }
     ]
@@ -2004,12 +2010,10 @@ class Unit < ApplicationRecord
     unit_group&.pl_course?
   end
 
-  # The lesson tutor deep dive is scoped to the AI Foundations (AIF) and AI
-  # Discovery (AID) student curricula. PL/facilitator courses are excluded even
-  # if they carry an AI marketing initiative.
+  # PL/facilitator courses never offer the lesson tutor deep dive.
   def lesson_tutor_available?
     return false if pl_course?
-    !!get_course_version&.course_offering&.ai_initiative?
+    !!tutor_plus_available?
   end
 
   # returns true if the user is a levelbuilder, or a teacher with any pilot
@@ -2107,16 +2111,21 @@ class Unit < ApplicationRecord
     user&.teacher? && in_initiative?('CSD') && ai_assessment_enabled? && !user.has_seen_ai_assessments_announcement?
   end
 
+  # Both answers are memoized: the instance usually comes from the process-wide
+  # unit cache, and the levels behind the answer only change with a reseed, which
+  # restarts that process.
   def has_ai_chat_tools?
-    self.class.where(id: id).with_ai_chat_tools.exists?
+    return @has_ai_chat_tools if defined?(@has_ai_chat_tools)
+    @has_ai_chat_tools = self.class.where(id: id).with_ai_chat_tools.exists?
   end
 
   def requires_ai_chat_tools?
-    self.class.where(id: id).with_essential_ai_chat_tools.exists?
+    return @requires_ai_chat_tools if defined?(@requires_ai_chat_tools)
+    @requires_ai_chat_tools = self.class.where(id: id).with_essential_ai_chat_tools.exists?
   end
 
   def requires_inaccessible_ai_models?(user)
-    return false unless user&.us_only_aichat_models_disabled?
+    return false unless user&.blocked_aichat_providers&.any?
     self.class.where(id: id).with_essential_us_only_ai_models.exists?
   end
 

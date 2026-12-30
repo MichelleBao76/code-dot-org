@@ -45,6 +45,7 @@ import {
 import {authorizeLockable} from './lessonLockRedux';
 import {
   getCurrentLevel,
+  getCurrentScriptLevelId,
   levelById,
   nextLevelId,
 } from './progressReduxSelectors';
@@ -380,10 +381,9 @@ export function navigateToLevelId(levelId: string): ProgressThunkAction {
       Lab2ProgressTimer.getInstance().resetMilestoneTimer();
     } else {
       if (currentLevel?.usesLab2) {
-        // If we are switching from a lab2 level but can't change the level without reloading,
-        // we clean up the project manager (if it exists) to avoid a confusing pop-up to users
-        // if their most recent code has not saved.
-        await Lab2Registry.getInstance().getProjectManager()?.cleanUp();
+        // Save first, so the page's beforeunload listener finds nothing unsaved
+        // and the browser does not ask the student to confirm leaving.
+        await Lab2Registry.getInstance().getProjectManager()?.flushSave();
       }
       const url = getBubbleUrl(newLevel.path, undefined, undefined, true);
       navigateToHref(url);
@@ -493,6 +493,41 @@ export function sendSuccessReportForLevel(
       dispatch,
       getState
     );
+  };
+}
+
+// Reports a step level, absent from the lesson, under the adaptive script level.
+// appType is the step level's app, not 'adaptive'.
+export function sendAdaptiveStepReport(
+  levelId: number,
+  appType: string,
+  result: number,
+  timeMs: number
+): AsyncProgressThunkAction {
+  return async (_dispatch, getState) => {
+    const state = getState();
+    const scriptLevelId = getCurrentScriptLevelId(state);
+    if (!scriptLevelId) {
+      return;
+    }
+    const data: MilestoneReport = {
+      app: appType,
+      result: true,
+      testResult: result,
+      timeSinceLastMilestone: timeMs,
+    };
+    const courseId = state.progress.courseId;
+    const url = courseId
+      ? `/milestone/0/${scriptLevelId}/${levelId}?course_id=${courseId}`
+      : `/milestone/0/${scriptLevelId}/${levelId}`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+      throw new Error(`Milestone for level ${levelId}: ${response.status}`);
+    }
   };
 }
 

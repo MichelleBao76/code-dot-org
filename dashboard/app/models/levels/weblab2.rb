@@ -28,6 +28,7 @@ class Weblab2 < Level
   include Widget2Helper
   validate :validate_ai_tutor_prompt_settings
   validate :validate_widget2
+  validate :validate_widget_view_hide_resource_panel
 
   serialized_attrs %w(
     start_sources
@@ -37,6 +38,8 @@ class Weblab2 < Level
     submittable
     validation_enabled
     widget_view
+    widget_view_hide_resource_panel
+    showcase_view
     initial_view_mode
     disable_edit_run_for_submission
     predict_settings
@@ -45,6 +48,7 @@ class Weblab2 < Level
     ai_tutor_prompt_settings
     widget2
     require_edit_to_continue
+    hide_ai_tutor
   )
 
   after_initialize do
@@ -75,6 +79,12 @@ class Weblab2 < Level
     true
   end
 
+  # A widget runs the level's code, or a widget2's, and never the viewer's own.
+  def uses_projects?
+    return false if widget_view.to_s == 'true' || (widget2.is_a?(Hash) && widget2['id'].present?)
+    super
+  end
+
   def add_starter_asset!(_, _)
     true
   end
@@ -95,6 +105,9 @@ class Weblab2 < Level
       properties_camelized[:usesProjects] = false
     end
 
+    # The widget2 editor borrows this level's page; its instructions describe the level, not the widget2.
+    properties_camelized.delete('longInstructions') if widget2_start_sources
+
     # And if this is a widget2 level, then show it as a widget.
     if properties.dig("widget2", "id")
       properties_camelized[:widgetView] = true
@@ -111,6 +124,16 @@ class Weblab2 < Level
         answer_types.all?(String)
       errors.add(:ai_tutor_prompt_settings, 'must contain at least one answer type.')
     end
+    disable_commit_messages = ai_tutor_prompt_settings['disableCommitMessages']
+    unless disable_commit_messages.nil? || [true, false].include?(disable_commit_messages)
+      errors.add(:ai_tutor_prompt_settings, 'disableCommitMessages must be a boolean.')
+    end
+  end
+
+  private def validate_widget_view_hide_resource_panel
+    return unless widget_view_hide_resource_panel.to_s == 'true'
+    return if widget_view.to_s == 'true' || (widget2.is_a?(Hash) && widget2['id'].present?)
+    errors.add(:widget_view_hide_resource_panel, 'only applies when Widget View or Widget2 View is on.')
   end
 
   private def validate_widget2

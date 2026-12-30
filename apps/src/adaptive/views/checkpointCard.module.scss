@@ -25,6 +25,15 @@
   color: var(--text-neutral-white-fixed);
 }
 
+.pillSkipped {
+  background: var(--background-success-extra-light);
+  color: var(--text-success-primary);
+}
+
+.skippedReason {
+  color: var(--text-success-primary);
+}
+
 .requirement {
   display: flex;
   align-items: baseline;
@@ -32,6 +41,8 @@
 }
 
 .requirementIcon {
+  // FA 7's icon rule takes its width from --fa-width and may load after this one.
+  --fa-width: 16px;
   width: 16px;
   color: var(--text-neutral-secondary);
   text-align: center;

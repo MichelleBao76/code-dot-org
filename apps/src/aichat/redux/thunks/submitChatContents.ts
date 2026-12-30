@@ -24,7 +24,10 @@ import {RootState} from '@cdo/apps/types/redux';
 import {NetworkError} from '@cdo/apps/util/HttpClient';
 import {AppDispatch} from '@cdo/apps/util/reduxHooks';
 import {createUuid} from '@cdo/apps/utils';
-import {AiInteractionStatus as Status} from '@cdo/generated-scripts/sharedConstants';
+import {
+  AiChatRateLimitReasons,
+  AiInteractionStatus as Status,
+} from '@cdo/generated-scripts/sharedConstants';
 
 import {postAichatCompletionMessage} from '../../aichatApi';
 import AichatContextManager from '../../aichatContextManager';
@@ -50,6 +53,9 @@ import {getNewRemoveId} from '../utils';
 import {addChatEvent} from './addChatEvent';
 import {notifyErrorUnauthorized} from './helpers/notifyErrorUnauthorized';
 import {sendAnalytics} from './sendAnalytics';
+
+const DAILY_LIMIT_MESSAGE =
+  "You've reached today's message limit. Please wait until tomorrow to send more messages.";
 
 // This thunk's callback function submits a user's chat content and AI customizations to
 // the chat completion endpoint, then waits for a chat completion response, and updates
@@ -224,7 +230,8 @@ export const submitChatContents = createAsyncThunk(
         newUserMessage,
         dispatch,
         state.progress.viewAsUserId,
-        metricDimensions
+        metricDimensions,
+        clientType
       );
       return;
     }
@@ -282,12 +289,22 @@ function notifySchemaResponse(
   }
 }
 
+async function rateLimitReason(error: NetworkError): Promise<unknown> {
+  try {
+    const body = await error.response.clone().json();
+    return body?.reason;
+  } catch {
+    return undefined;
+  }
+}
+
 async function handleChatCompletionError(
   error: Error,
   newUserMessage: PendingChatMessage & {updateId: string},
   dispatch: AppDispatch,
   viewAsUserId: number | null,
-  dimensions: MetricDimension[] = []
+  dimensions: MetricDimension[] = [],
+  clientType?: AiChatClientType
 ) {
   // A Turnstile failure that got this far already produced a metric and a log
   // in recordTurnstileOutcome, and an error tag on reportGatewayError. Logging
@@ -317,16 +334,25 @@ async function handleChatCompletionError(
   // Otherwise, display a generic error assistant response.
   if (error instanceof NetworkError && error.response.status === 429) {
     incrementCounter('Aichat.ChatCompletionErrorRateLimited', dimensions);
+    const isDailyLimit =
+      (await rateLimitReason(error)) === AiChatRateLimitReasons.DAILY_LIMIT;
     dispatch(
       addChatEvent({
         removeId: getNewRemoveId(),
-        text: commonI18n.aiChatRateLimitError(),
+        text: isDailyLimit
+          ? DAILY_LIMIT_MESSAGE
+          : commonI18n.aiChatRateLimitError(),
         notificationType: 'error',
         timestamp: Date.now(),
       })
     );
   } else if (error instanceof NetworkError && error.response.status === 403) {
-    await notifyErrorUnauthorized(error, 'Chat Completion', dispatch);
+    await notifyErrorUnauthorized(
+      error,
+      'Chat Completion',
+      dispatch,
+      clientType
+    );
   } else if (turnstileMessage) {
     dispatch(
       addChatEvent({

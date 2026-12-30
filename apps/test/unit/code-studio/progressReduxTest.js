@@ -3,6 +3,8 @@ import _ from 'lodash';
 import sinon from 'sinon'; // eslint-disable-line no-restricted-imports
 
 import reducer, {
+  navigateToLevelId,
+  sendAdaptiveStepReport,
   initProgress,
   mergeResults,
   mergePeerReviewProgress,
@@ -28,8 +30,11 @@ import {
   lessonExtrasUrl,
   __testonly__ as __testonly__selectors,
 } from '@cdo/apps/code-studio/progressReduxSelectors';
+import * as progressReduxSelectors from '@cdo/apps/code-studio/progressReduxSelectors';
 import {ViewType, setViewType} from '@cdo/apps/code-studio/viewAsRedux';
 import {TestResults} from '@cdo/apps/constants';
+import Lab2Registry from '@cdo/apps/lab2/Lab2Registry';
+import ProjectManager from '@cdo/apps/lab2/projects/ProjectManager';
 import {getLevelResult} from '@cdo/apps/templates/progress/progressHelpers';
 import {PUZZLE_PAGE_NONE} from '@cdo/apps/templates/progress/progressTypes';
 import {LevelStatus, LevelKind} from '@cdo/generated-scripts/sharedConstants';
@@ -2077,6 +2082,160 @@ describe('progressReduxTest', () => {
         assert.deepEqual(expectedDispatchActions, getDispatchActions());
         assert.deepEqual(responseData, serverResponseData);
       });
+    });
+  });
+
+  describe('navigateToLevelId', () => {
+    const channel = {id: 'abc', isOwner: true, projectType: 'music'};
+    let sourcesStore;
+    let projectManager;
+
+    beforeEach(async () => {
+      sourcesStore = {
+        load: jest.fn().mockResolvedValue({source: 'loaded'}),
+        save: jest.fn().mockImplementation(async () => new Response('')),
+        getCurrentVersionId: jest.fn().mockReturnValue(null),
+      };
+      const channelsStore = {
+        load: jest.fn().mockResolvedValue(channel),
+        save: jest
+          .fn()
+          .mockImplementation(
+            async () => new Response(JSON.stringify(channel))
+          ),
+        getAbuseScore: jest.fn().mockResolvedValue(0),
+        getSharingDisabled: jest.fn().mockResolvedValue(false),
+        getIsTeacherOfProjectOwner: jest.fn().mockResolvedValue(false),
+      };
+      projectManager = new ProjectManager({
+        sourcesStore,
+        channelsStore,
+        channelId: channel.id,
+        reduceChannelUpdates: false,
+        isStandaloneProjectLevel: false,
+        metricsReporter: {
+          logError: jest.fn(),
+          logWarning: jest.fn(),
+          publishMetric: jest.fn(),
+        },
+      });
+      await projectManager.load();
+      Lab2Registry.getInstance().setProjectManager(projectManager);
+      // A Lab2 level, and a next level that needs a page load.
+      jest
+        .spyOn(progressReduxSelectors, 'getCurrentLevel')
+        .mockReturnValue({id: '1', usesLab2: true});
+      jest
+        .spyOn(progressReduxSelectors, 'levelById')
+        .mockReturnValue({id: '2', usesLab2: false, path: '/s/test/2'});
+    });
+
+    afterEach(() => {
+      projectManager.destroy();
+      Lab2Registry.getInstance().clearProjectManager(projectManager);
+      jest.restoreAllMocks();
+    });
+
+    const navigate = () =>
+      navigateToLevelId('2')(
+        jest.fn(),
+        () => ({progress: {currentLessonId: 1, currentLevelId: '1'}}),
+        undefined
+      );
+
+    it('saves unsaved work before leaving for a level that needs a page load', async () => {
+      await projectManager.save({source: 'first'}, true);
+      // The first save started the save interval, so this save is queued
+      // until the interval ends.
+      await projectManager.save({source: 'second'});
+      expect(sourcesStore.save).toHaveBeenCalledTimes(1);
+
+      await navigate();
+
+      expect(sourcesStore.save).toHaveBeenCalledTimes(2);
+      expect(sourcesStore.save.mock.calls[1][1]).toEqual({source: 'second'});
+      expect(projectManager.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('leaves the project manager saving when the page stays in use', async () => {
+      await navigate();
+
+      await projectManager.save({source: 'later'}, true);
+
+      expect(sourcesStore.save).toHaveBeenCalledTimes(1);
+      expect(sourcesStore.save.mock.calls[0][1]).toEqual({source: 'later'});
+    });
+  });
+
+  describe('sendAdaptiveStepReport', () => {
+    let fetchSpy;
+    const dispatch = jest.fn();
+    const getState = () => ({progress: {courseId: undefined}});
+
+    beforeEach(() => {
+      fetchSpy = jest
+        .spyOn(window, 'fetch')
+        .mockResolvedValue({ok: true, status: 200});
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+      dispatch.mockReset();
+    });
+
+    it('posts the step level under the adaptive script level', async () => {
+      jest
+        .spyOn(progressReduxSelectors, 'getCurrentScriptLevelId')
+        .mockReturnValue(77);
+
+      await sendAdaptiveStepReport(
+        12,
+        'weblab2',
+        TestResults.ALL_PASS,
+        4500
+      )(dispatch, getState, undefined);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, options] = fetchSpy.mock.calls[0];
+      expect(url).toBe('/milestone/0/77/12');
+      expect(JSON.parse(options.body)).toEqual({
+        app: 'weblab2',
+        result: true,
+        testResult: TestResults.ALL_PASS,
+        timeSinceLastMilestone: 4500,
+      });
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it('posts nothing without a script level', async () => {
+      jest
+        .spyOn(progressReduxSelectors, 'getCurrentScriptLevelId')
+        .mockReturnValue(undefined);
+
+      await sendAdaptiveStepReport(
+        12,
+        'weblab2',
+        TestResults.LEVEL_STARTED,
+        0
+      )(dispatch, getState, undefined);
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the server refuses the report', async () => {
+      jest
+        .spyOn(progressReduxSelectors, 'getCurrentScriptLevelId')
+        .mockReturnValue(77);
+      fetchSpy.mockResolvedValue({ok: false, status: 403});
+
+      await expect(
+        sendAdaptiveStepReport(
+          12,
+          'weblab2',
+          TestResults.ALL_PASS,
+          0
+        )(dispatch, getState, undefined)
+      ).rejects.toThrow('403');
     });
   });
 });

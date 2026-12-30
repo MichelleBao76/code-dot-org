@@ -1,4 +1,3 @@
-import {getRawDatasets} from '@code-dot-org/ailab';
 import $ from 'jquery';
 import React from 'react';
 
@@ -19,7 +18,7 @@ $(document).ready(function () {
   createReactRoot(
     <EditAilabMode
       initialMode={initialMode}
-      datasets={getRawDatasets()}
+      datasets={getScriptData('ailabdatasets')}
       initialUsesLab2={!!lab2Checkbox?.checked}
       subscribeToUsesLab2={subscribeToUsesLab2}
     />,

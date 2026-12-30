@@ -8,6 +8,7 @@ import i18n from '@cdo/locale';
 import {
   elementarySchoolCourseOffering,
   highSchoolCourseOfferings,
+  highSchoolCourseOfferingsWithRecommended,
   noRecommendedVersionsOfferings,
 } from './CourseOfferingsTestData';
 
@@ -51,6 +52,31 @@ describe('QuickAssignTable', () => {
     expect(updateSpy).not.toHaveBeenCalled();
     fireEvent.click(radio);
     expect(updateSpy).toHaveBeenCalled();
+  });
+
+  it('selects the first unit when a multi-unit course is chosen', () => {
+    const updateSpy = jest.fn();
+    setUpRtl({updateCourse: updateSpy});
+
+    fireEvent.click(screen.getByLabelText('Computer Science A'));
+    expect(updateSpy).toHaveBeenCalledWith({
+      displayName: 'Computer Science A',
+      courseOfferingId: 73,
+      versionId: 726,
+      unitId: 3159,
+      lessonExtrasAvailable: false,
+      textToSpeechEnabled: true,
+    });
+  });
+
+  it('selects no unit when a single-unit course is chosen', () => {
+    const updateSpy = jest.fn();
+    setUpRtl({updateCourse: updateSpy});
+
+    fireEvent.click(screen.getByLabelText('AI and Machine Learning Module'));
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({courseOfferingId: 5, unitId: null})
+    );
   });
 
   it('correctly falls back when a course has no recommended version', () => {
@@ -98,6 +124,23 @@ describe('QuickAssignTable', () => {
     expect(
       screen.queryByText('Unavailable for the current language')
     ).not.toBeInTheDocument();
+  });
+
+  it('renders a Recommended header above the other headers in its column', () => {
+    setUpRtl({courseOfferings: highSchoolCourseOfferingsWithRecommended});
+
+    const courseColumnHeaders = screen
+      .getAllByRole('heading', {level: 5})
+      .map(heading => heading.textContent);
+
+    expect(courseColumnHeaders[0]).toBe('Recommended');
+    expect(courseColumnHeaders).toContain('Year Long');
+  });
+
+  it('lists a featured course offering only under Recommended', () => {
+    setUpRtl({courseOfferings: highSchoolCourseOfferingsWithRecommended});
+
+    expect(screen.getAllByLabelText('Computer Science A')).toHaveLength(1);
   });
 
   it('shows TA icon when course offering has TA enabled', () => {

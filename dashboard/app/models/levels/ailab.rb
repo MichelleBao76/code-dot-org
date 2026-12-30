@@ -28,17 +28,17 @@
 class Ailab < Level
   serialized_attrs %w(
     start_sources
-    hide_share_and_remix
     is_project_level
     mode
     dynamic_instructions
     uses_lab2
   )
 
-  DATASETS_MANIFEST_PATH = frontend_dir('packages', 'labs', 'ailab', 'public', 'datasets-manifest.json')
-  LAB2_INSTRUCTIONS_PATH = frontend_dir('packages', 'labs', 'ailab', 'public', 'lab2-instructions.json')
+  LAB2_INSTRUCTIONS_PATH = apps_dir('src', 'ailab', 'engine', 'lab2-instructions.json')
 
   REQUIRE_ACCURACY_RANGE = (0..100)
+
+  DATASET_COLUMN_MODE_KEYS = %w(label features hideSelectLabel lockFeatures pretrained idColumn).freeze
 
   validate :validate_lab2_mode
 
@@ -46,7 +46,13 @@ class Ailab < Level
   before_save {properties.delete('long_instructions') if uses_lab2?}
 
   def self.dataset_ids
-    @dataset_ids ||= JSON.parse(File.read(DATASETS_MANIFEST_PATH))['datasets'].pluck('id')
+    AilabDatasets.all.pluck('id')
+  end
+
+  def self.levels_by_dataset_id
+    all.each_with_object({}) do |level, levels|
+      level.mode_dataset_ids.each {|id| (levels[id] ||= []) << level}
+    end
   end
 
   def self.lab2_instructions
@@ -108,6 +114,13 @@ class Ailab < Level
     summary
   end
 
+  def summarize_for_lab2_properties(script, script_level = nil, current_user = nil, unit_group_unit: nil)
+    level_properties = super
+    stored_datasets = lab2_stored_datasets
+    level_properties[:storedDatasets] = stored_datasets if stored_datasets.any?
+    level_properties
+  end
+
   def get_localized_property(property_name)
     default_value = JSONValue.value(properties[property_name].presence)
     return default_value if default_value.nil? || !should_localize?
@@ -146,6 +159,14 @@ class Ailab < Level
 
   def uses_lab2?
     JSONValue.value(uses_lab2) == true
+  end
+
+  def mode_dataset_ids
+    Array(lab2_mode['datasets'])
+  end
+
+  def channel_backed?
+    super || uses_lab2?
   end
 
   def get_validations
@@ -192,30 +213,92 @@ class Ailab < Level
     JSON.parse(localized_dynamic_instructions || '{}')
   end
 
+  # Engineer-owned datasets ship with apps, so only levelbuilder-saved ones are sent. A level that names no dataset lets students choose any.
+  private def lab2_stored_datasets
+    return [] unless uses_lab2?
+    named_ids = mode_dataset_ids
+    return AilabDatasets.stored_entries if named_ids.empty?
+    named_ids.filter_map {|id| AilabDatasets.stored(id)}
+  end
+
   private def lab2_mode
+    parsed_lab2_mode || {}
+  end
+
+  private def parsed_lab2_mode
     parsed_mode = begin
       JSON.parse(mode.presence || '{}')
     rescue JSON::ParserError
       nil
     end
-    parsed_mode.is_a?(Hash) ? parsed_mode : {}
+    parsed_mode if parsed_mode.is_a?(Hash)
+  end
+
+  private def valid_test_rows?(test_rows)
+    return false unless test_rows.is_a?(Hash) && test_rows.size == 1
+
+    unit, amount = test_rows.first
+    case unit
+    when 'count' then amount.is_a?(Integer) && amount >= 1
+    when 'percent' then amount.is_a?(Numeric) && amount.positive? && amount < 100
+    else false
+    end
   end
 
   private def validate_lab2_mode
     return unless JSONValue.value(uses_lab2) == true
 
-    parsed_mode = lab2_mode
+    parsed_mode = parsed_lab2_mode
+    unless parsed_mode
+      errors.add(:mode, 'must be a JSON object.')
+      return
+    end
 
-    # The Lab 2 AI Lab currently requires exactly 1 dataset.
-    datasets = parsed_mode['datasets']
-    unless datasets.is_a?(Array) && datasets.length == 1 && self.class.dataset_ids.include?(datasets.first)
-      errors.add(:mode, 'must select exactly one dataset.')
+    datasets = parsed_mode['datasets'] || []
+    if !datasets.is_a?(Array) || datasets.length > 1 || (datasets - self.class.dataset_ids).any?
+      errors.add(:mode, 'must select no more than one known dataset.')
+    elsif datasets.empty? && DATASET_COLUMN_MODE_KEYS.any? {|key| parsed_mode[key].present?}
+      errors.add(:mode, 'must select a dataset to choose, lock, or pretrain on its columns.')
+    end
+
+    id_column = parsed_mode['idColumn']
+    if id_column.present? && (id_column == parsed_mode['label'] || Array(parsed_mode['features']).include?(id_column))
+      errors.add(:mode, 'cannot use the id column as the label or a feature.')
     end
 
     if parsed_mode.key?('requireAccuracy')
       accuracy = parsed_mode['requireAccuracy']
       unless accuracy.is_a?(Numeric) && REQUIRE_ACCURACY_RANGE.cover?(accuracy)
         errors.add(:mode, 'must have a required accuracy from 0 to 100.')
+      end
+    end
+
+    if parsed_mode.key?('testRows') && !valid_test_rows?(parsed_mode['testRows'])
+      errors.add(:mode, 'must test on a whole number of rows of at least 1, or a percentage of rows above 0 and below 100.')
+    end
+
+    if parsed_mode['pretrained'] == true
+      label = parsed_mode['label']
+      features = parsed_mode['features']
+      unless label.is_a?(String) && label.present? && features.is_a?(Array) && (features - [label]).present?
+        errors.add(:mode, 'must choose a label and features when pretrained.')
+      end
+      unless parsed_mode['hideSelectLabel'] == true && parsed_mode['lockFeatures'] == true
+        errors.add(:mode, 'must lock the label and features when pretrained.')
+      end
+      errors.add(:mode, 'must test on the last rows when pretrained.') unless parsed_mode['reserveLastRows'] == true
+      errors.add(:mode, 'cannot require an accuracy when pretrained.') if parsed_mode.key?('requireAccuracy')
+    end
+
+    if parsed_mode['hideDatasetView'] == true && parsed_mode['pretrained'] != true
+      errors.add(:mode, 'cannot hide the dataset view unless pretrained.')
+    end
+
+    if parsed_mode['hideTestingView'] == true
+      if parsed_mode['pretrained'] == true
+        errors.add(:mode, 'cannot hide the testing view when pretrained.')
+      elsif parsed_mode.key?('requireAccuracy')
+        errors.add(:mode, 'cannot require an accuracy when the testing view is hidden.')
       end
     end
   end

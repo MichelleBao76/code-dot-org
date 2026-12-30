@@ -160,7 +160,11 @@ class SpritelabInput extends React.Component {
     }
 
     return (
-      <div id="spritelabInputArea" style={styles.container}>
+      <div
+        id="spritelabInputArea"
+        data-notranslate="true"
+        style={styles.container}
+      >
         <div style={styles.prompt}>
           {numPrompts > 1 && (
             <span style={styles.circle} className="fa-stack">
@@ -224,7 +228,8 @@ const styles = {
     position: 'absolute',
     left: 10,
     paddingRight: 8,
-    paddingTop: 6,
+    // FA 7 pins fa-stack children to the padding edge; padding won't move them.
+    marginTop: 6,
     fontSize: 11,
   },
   number: {

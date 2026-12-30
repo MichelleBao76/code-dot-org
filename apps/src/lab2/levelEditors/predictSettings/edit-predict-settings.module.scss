@@ -1,4 +1,11 @@
-.fieldArea {
+// The label form outranks the margin on MuiFormControl-root.
+.fieldArea,
+label.fieldArea {
+  margin: 5px 0;
+}
+
+// Outranks the MuiFormControl root's margin.
+.fieldArea:global(.MuiFormControl-root) {
   margin: 5px 0;
 }
 
@@ -7,7 +14,7 @@
   font-weight: 600;
   font-style: normal;
   line-height: 1.64;
-  margin-bottom: .37rem;
+  margin-bottom: 0.37rem;
 }
 
 .multipleChoiceOption {

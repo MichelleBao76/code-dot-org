@@ -1,4 +1,4 @@
-import {START_SOURCES} from '@cdo/apps/lab2/constants';
+import {START_SOURCES, TOOLBOX_BLOCKS} from '@cdo/apps/lab2/constants';
 import currentLocale from '@cdo/apps/util/currentLocale';
 import getScriptData, {hasScriptData} from '@cdo/apps/util/getScriptData';
 
@@ -9,11 +9,11 @@ import {MultiFileSource, ProjectFile, ProjectFileType} from '../types';
 export interface PartialAppOptions {
   channel: string;
   editBlocks: string;
+  widget2Id?: string;
   levelId: number;
   share: boolean;
   isEditingExemplar: boolean;
   isViewingExemplar: boolean;
-  publicCaching: boolean;
   theme?: string;
   isBuildingQuizQuestions: boolean;
 }
@@ -58,6 +58,25 @@ export function getAppOptionsEditBlocks(): string | undefined {
 
 export function getIsStartMode() {
   return getAppOptionsEditBlocks() === START_SOURCES;
+}
+
+/** The id of the widget2 being edited, set only on the widget2 editor page. */
+export function getAppOptionsWidget2Id(): string | undefined {
+  if (hasScriptData('script[data-appoptions]')) {
+    const appOptions = getScriptData('appoptions') as PartialAppOptions;
+    return appOptions.widget2Id;
+  }
+}
+
+/** Whether a levelbuilder is editing the level's start sources, toolbox or
+    exemplar, rather than a student working in a project. */
+export function getIsLevelEditMode() {
+  const editBlocks = getAppOptionsEditBlocks();
+  return (
+    editBlocks === START_SOURCES ||
+    editBlocks === TOOLBOX_BLOCKS ||
+    !!getAppOptionsEditingExemplar()
+  );
 }
 
 /**
@@ -108,18 +127,6 @@ export function getIsShareView(): boolean | undefined {
   if (hasScriptData('script[data-appoptions]')) {
     const appOptions = getScriptData('appoptions') as PartialAppOptions;
     return appOptions.share;
-  }
-}
-
-/**
- * Fetch whether the page is cached.
- *
- * @returns true if the page is cached.
- */
-export function getPublicCaching(): boolean | undefined {
-  if (hasScriptData('script[data-appoptions]')) {
-    const appOptions = getScriptData('appoptions') as PartialAppOptions;
-    return appOptions.publicCaching;
   }
 }
 

@@ -11,10 +11,11 @@ import {
   useCurrentUser,
   type UserSettings,
 } from '@code-dot-org/core/api';
+import {sendEvent} from '@code-dot-org/core/plugins/analytics';
 
 import EducatorProfileForm from './components/EducatorProfileForm';
+import IntegrationsForm from './components/IntegrationsForm';
 import UsersDetailsForm from './components/UsersDetailsForm';
-import LinkedAccounts from './sections/LinkedAccounts';
 import styles from './UsersSettingsPage.module.css';
 
 const ACCOUNT_DETAILS_TAB = 'account-details';
@@ -35,11 +36,16 @@ const ACCOUNT_TABS: {
   {
     value: INTEGRATIONS_TAB,
     text: 'Integrations',
-    isVisible: settings => settings.integrations.canManageLinkedAccounts,
+    isVisible: ({integrations}) =>
+      integrations.canManageLinkedAccounts ||
+      integrations.ltiRosterSyncEnabled !== undefined,
   },
 ];
 
 const NO_OP = () => {};
+
+// The name and the space in 'user type' are a contract with dashboards.
+const PAGE_VISITED_EVENT = 'Account Settings Page Visited';
 
 export interface UsersSettingsPageProps {
   tab?: string;
@@ -54,14 +60,20 @@ export default function UsersSettingsPage({
   tab,
   onTabChange,
 }: UsersSettingsPageProps) {
-  useEffect(() => {
-    document.title = 'My Account — Code.org';
-  }, []);
-
   // current_user gates loading/error (and warms the shared cache the host
   // relies on); the page's own fields all come from `settings`, not its data.
   const currentUser = useCurrentUser(DashboardApiClient);
   const settings = useUserSettings(DashboardApiClient);
+
+  const visitUserType = currentUser.data?.isSignedIn
+    ? currentUser.data.userType
+    : undefined;
+  const visitReported = useRef(false);
+  useEffect(() => {
+    if (visitReported.current) return;
+    visitReported.current = true;
+    sendEvent(PAGE_VISITED_EVENT, {'user type': visitUserType});
+  }, [visitUserType]);
 
   // Until settings load every tab counts as visible, so a requested tab survives.
   const visibleTabs = ACCOUNT_TABS.filter(
@@ -133,7 +145,17 @@ export default function UsersSettingsPage({
     }
 
     if (value === INTEGRATIONS_TAB) {
-      return <LinkedAccounts settings={data} />;
+      return (
+        <FormProvider
+          initialValues={{
+            lti_roster_sync_enabled: String(
+              data.integrations.ltiRosterSyncEnabled ?? false,
+            ),
+          }}
+        >
+          <IntegrationsForm settings={data} />
+        </FormProvider>
+      );
     }
 
     return null;

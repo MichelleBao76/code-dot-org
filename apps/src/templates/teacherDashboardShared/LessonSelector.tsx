@@ -1,4 +1,4 @@
-import {SimpleDropdown} from '@code-dot-org/component-library/dropdown';
+import {MuiSimpleDropdown as SimpleDropdown} from '@code-dot-org/component-library/dropdown';
 import classNames from 'classnames';
 import React, {useMemo, useCallback, useEffect} from 'react';
 
@@ -48,6 +48,7 @@ export interface LessonOption {
   isLockable: boolean;
   position: number;
   hasCodeLevel?: boolean;
+  hasAdaptiveLevel?: boolean;
 }
 
 interface LessonSelectorProps {

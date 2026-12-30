@@ -2,8 +2,13 @@ import category from '@cdo/apps/blockly/blockDefinitions/category';
 import custom_category from '@cdo/apps/blockly/blockDefinitions/custom_category';
 import {BlockJson, GeneratorFunction} from '@cdo/apps/blockly/types';
 
+import addConstraint from './addConstraint';
+import addContext from './addContext';
+import askAi from './askAi';
+import askAiWithChoices from './askAiWithChoices';
+import beginsBehavior from './beginsBehavior';
 import burst from './burst';
-import goToExternalScene from './goToExternalScene';
+import {clickedSprite, touchedSprite} from './eventSprites';
 import goToScene from './goToScene';
 import makePlatformBlocks from './makePlatformBlocks';
 import makePlatformPlayer from './makePlatformPlayer';
@@ -12,16 +17,26 @@ import makeSpriteAtPosition from './makeSpriteAtPosition';
 import movingLeft from './movingLeft';
 import movingWithArrowKeys from './movingWithArrowKeys';
 import patrollingLeftRight from './patrollingLeftRight';
-import patrollingOnBlocks from './patrollingOnBlocks';
 import placeholder from './placeholder';
 import playMusic from './playMusic';
 import playSound from './playSound';
+import playSoundEffect from './playSoundEffect';
 import restartScene from './restartScene';
 import setAsPlatformPlayer from './setAsPlatformPlayer';
+import setAsPlatformPlayer2 from './setAsPlatformPlayer2';
 import setCameraZoom from './setCameraZoom';
-import setPlatformGravity from './setPlatformGravity';
+import setOutputFormat from './setOutputFormat';
+import setPersona from './setPersona';
+import setPlatformGravityDirection from './setPlatformGravityDirection';
+import setPlatformJumpHeight from './setPlatformJumpHeight';
+import setSystemPrompt from './setSystemPrompt';
 import setWeather from './setWeather';
+import showTitle from './showTitle';
+import spriteSayValue from './spriteSayValue';
+import textContains from './textContains';
 import thePlayer from './thePlayer';
+import thePlayer2 from './thePlayer2';
+import whenPlayer from './whenPlayer';
 import whenRun from './whenRun';
 
 // Lab-owned blocks, defined client-side rather than in the DB block pool. A
@@ -34,23 +49,39 @@ const labBlockDefinitions: {
   goToScene,
   playMusic,
   playSound,
+  playSoundEffect,
   whenRun,
-  goToExternalScene,
+  whenPlayer,
   restartScene,
   movingLeft,
   movingWithArrowKeys,
   patrollingLeftRight,
-  patrollingOnBlocks,
+  beginsBehavior,
   makePlatformPlayer,
   makeSpriteAtGrid,
   makeSpriteAtPosition,
   makePlatformBlocks,
-  setPlatformGravity,
+  setPlatformJumpHeight,
+  setPlatformGravityDirection,
   setAsPlatformPlayer,
+  setAsPlatformPlayer2,
   setCameraZoom,
   setWeather,
   burst,
+  showTitle,
+  spriteSayValue,
+  textContains,
   thePlayer,
+  thePlayer2,
+  touchedSprite,
+  clickedSprite,
+  askAi,
+  askAiWithChoices,
+  setSystemPrompt,
+  setPersona,
+  addContext,
+  setOutputFormat,
+  addConstraint,
   placeholder,
   // Toolbox edit mode's category marker blocks.
   category,

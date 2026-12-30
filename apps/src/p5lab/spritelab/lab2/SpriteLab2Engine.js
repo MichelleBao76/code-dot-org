@@ -2,26 +2,27 @@ import * as BlocklyCore from 'blockly/core';
 
 import BlocklyModeErrorHandler from '@cdo/apps/BlocklyModeErrorHandler';
 import {injectErrorHandler} from '@cdo/apps/lib/util/javascriptMode';
-import {APP_HEIGHT, APP_WIDTH} from '@cdo/apps/p5lab/constants';
+import {APP_HEIGHT, APP_WIDTH, BubbleType} from '@cdo/apps/p5lab/constants';
 import {
+  isLoadFromSourceSettled,
   setRetainBlobsOnLoad,
   setStoreLoadedImagesAsObjectUrls,
 } from '@cdo/apps/p5lab/redux/animationList';
 import {getStore} from '@cdo/apps/redux';
 import HttpClient from '@cdo/apps/util/HttpClient';
-import sparkUrl from '@cdo/static/spritelab_lab2/particles/spark.png';
 
 import SpriteLab from '../SpriteLab';
 
-import {SPRITELAB2_HELPER_CODE} from './blockly/blockDefinitions';
 import {
-  createBurst,
-  drawBursts,
-  isBurstLook,
-  MAX_BURST_COUNT,
-  MAX_BURST_PARTICLES,
-  stepBurst,
-} from './bursts';
+  askAiChoice,
+  askAiErrorMessage,
+  askAiRefusal,
+  askAiText,
+  AskAiError,
+} from './ai/text/askAi';
+import {PromptLayers} from './ai/text/promptLayers';
+import {SPRITELAB2_HELPER_CODE} from './blockly/blockDefinitions';
+import {burstBoxes} from './bursts';
 import {
   backgroundFrame,
   cameraFocus,
@@ -40,30 +41,78 @@ import {
   teeterTicks,
 } from './characterAnimations';
 import {
+  collisionBoxesShown,
+  collisionOverlayBoxes,
+  isCollisionBoxesShortcut,
+  toggleCollisionBoxes,
+} from './collisionOverlay';
+import {
   animationNames,
   filterAnimationsToNames,
   loadedAnimations,
   trimAnimationListImages,
 } from './imageTrim';
+import {ParticleLayer} from './particles';
 import {
   CONTACT_EPSILON,
+  DEFAULT_JUMP_HEIGHT,
   hasSupportAhead,
   isAtEdge,
   isSupported,
+  MAX_JUMP_HEIGHT,
+  MIN_JUMP_HEIGHT,
   PATROLLER_WEIGHTLESS_GRAVITY,
   PLATFORM_GRAVITY,
   bodyBox,
+  bodiesTouch,
+  canStartJump,
+  jumpSpeedFromBelow,
+  MAX_GRACE_DROP,
+  pushBodyOutOfWalls,
   resolvePlatformPhysics,
+  touchesWall,
   usesPlatformPhysics,
   wallBox,
 } from './platformPhysics';
+import {createPlayerActionTracker, isPlayerAction} from './playerActions';
+import {isPlayerGroup, PLAYER_GROUP} from './playerGroups';
 import {
-  createWeather,
-  drawWeather,
-  isWeatherKind,
-  stepWeather,
-} from './weather';
+  askAiAnswered,
+  askAiFailed,
+  askAiPending,
+  clearAskAi,
+  clearPrompt,
+  showPrompt,
+} from './redux/spriteLab2Redux';
+import {
+  asSoundEffect,
+  playPreset,
+  playSoundEffect,
+  stopSoundEffects,
+  synthPresetOf,
+} from './soundEffects';
+import {drawSpeechBubble, spokenBubble} from './speechBubble';
+import {imageSpokenName} from './views/images/projectImages';
 import {cellSize, DEFAULT_SCENE_GRID_SIZE} from './world';
+
+// A burst from the player starts at its take-off spot this many frames
+// after the jump event fires: the handler runs on the interpreter's next
+// tick, not inside the dispatch. The spot must come from an impulse this
+// recent, or a jump the tracker saw without one would serve a stale spot.
+const JUMP_EVENT_FRAMES = 4;
+const JUMP_IMPULSE_FRAMES = 8;
+const JUMP_CLEARANCE_SQUARES = 0.3;
+
+// What a say bubble lasts (actionCommands spriteSay), so a title and a say
+// started together go together.
+const TITLE_SECONDS = 4;
+const TITLE_TEXT_PX = 48;
+const TITLE_STROKE_PX = 6;
+// The outline keeps a pointed corner where the angle is about 39 degrees
+// or wider. A sharper corner is cut flat, because its point would extend
+// far past the letter.
+const TITLE_MITER_LIMIT = 3;
+const TITLE_MARGIN_PX = 16;
 
 const NOOP = () => {};
 
@@ -71,17 +120,11 @@ const NOOP = () => {};
 // the stragglers.
 const IMAGE_LOAD_GRACE_MS = 10000;
 
-// Default sprite size for non-platformer scenes on platform-pool levels;
-// platformer scenes use CELL_SIZE (one grid cell). A later World-tab UI may
-// let the user pick these per scene.
-const STORY_SCENE_SPRITE_SIZE = 300;
-
-// The position block's three lanes. Sized under STORY_SCENE_SPRITE_SIZE so a
-// left and a right character stand in one scene; y puts feet near the story
-// ground line.
+// The three positions of the story position block. Sized so a left and a
+// right character fit in one scene; y puts their feet near the ground line.
 const STORY_LANE_X = {left: 100, center: 200, right: 300};
 const STORY_LANE_Y = 270;
-const STORY_LANE_SPRITE_SIZE = STORY_SCENE_SPRITE_SIZE * 0.7;
+const STORY_LANE_SPRITE_SIZE = 210;
 
 // Extra canvas density beyond the device pixel ratio: the canvas is 400
 // logical px and the Playspace transform-scales it to ~900 CSS px on the
@@ -92,21 +135,27 @@ const CANVAS_DENSITY_FACTOR = 2;
 // How long a restart quiets further restarts: long enough to see the scene
 // run again before another collision can end it.
 const RESTART_QUIET_MS = 1000;
+// The inputEvents type a when-player hat registers.
+const PLAYER_ACTION_EVENT = 'playerAction';
+// The collision boxes overlay's colors, as [apart, touching] for each kind.
+// A spriteTouchBody box is drawn as an outline, the others filled.
+const COLLISION_BOX_COLORS = {
+  wall: [
+    [60, 140, 255, 90],
+    [255, 60, 60, 150],
+  ],
+  body: [
+    [60, 220, 120, 110],
+    [255, 60, 60, 170],
+  ],
+  spriteTouchBody: [
+    [60, 220, 120, 255],
+    [255, 60, 60, 255],
+  ],
+};
 // How much a platform scene dims its background, so the blocks and the
 // player read against it: the alpha of a black fill over it.
 const PLATFORM_BACKGROUND_DIM = 0.25;
-
-// Markers in a scene's compiled program that make it a platformer: the
-// platform composites and player setup from the toolbox, or the world
-// prelude's wall spawns.
-// Legacy fallback for scenes with no declared type: read the program for
-// blocks only a platformer has. Scenes created since carry `type`.
-const PLATFORM_SCENE_MARKERS = [
-  'makePlatformPlayer(',
-  'makePlatformBlocks(',
-  'setAsPlatformPlayer(',
-  "'walls'",
-];
 
 /**
  * Stand-in for the StudioApp singleton: exactly the members the classic
@@ -157,10 +206,22 @@ export default class SpriteLab2Engine extends SpriteLab {
     // animations don't keep their Blobs (legacy needs them for
     // cloneAnimation).
     setRetainBlobsOnLoad(false);
+    this.onCollisionBoxesKey_ = event => {
+      if (isCollisionBoxesShortcut(event) && !event.repeat) {
+        toggleCollisionBoxes();
+      }
+    };
+    window.addEventListener('keydown', this.onCollisionBoxesKey_);
     // captureFirstFrame() callbacks, called with the canvas as the first
     // frame of the next run is drawn (see onP5Setup and the draw loops).
     this.frameCaptureWaiters_ = [];
     this.frameCaptureArmed_ = false;
+    // A preview run draws its first frame and holds there: the clock and
+    // the loop stop, so the frame shows what the program sets up and no
+    // event fires until Play.
+    this.holdFirstFrame_ = false;
+    this.held_ = false;
+    this.firstFrameDue_ = false;
     this.isBlockly = true;
     this.studioApp_ = makeStudioAppStub(this);
     this.mobileControls = NOOP_MOBILE_CONTROLS;
@@ -174,9 +235,13 @@ export default class SpriteLab2Engine extends SpriteLab {
     // Scene-jump handlers, set by the view (it compiles the target and
     // re-runs).
     this.onGoToScene = null;
-    this.onGoToExternalScene = null;
     this.onRestartScene = null;
     this.onPlayMusic = null;
+    // (text) when a sprite starts saying or thinking something new.
+    this.onSpeech = null;
+    // ({touching: image names, height: 0 floor to 1 top}) each frame a
+    // player exists.
+    this.onPlayerProgress = null;
     // Which on-screen controls fit the running scene: fires on every run
     // and on each set-gravity block, with {platformer, gravity}.
     this.onControlsChange = null;
@@ -189,9 +254,9 @@ export default class SpriteLab2Engine extends SpriteLab {
     this.onSceneJumpStart = null;
     this.onSceneJumpLand = null;
     this.onSceneJumpCancel = null;
-    // When set, re-runs preload from this list instead of the project's own
-    // (external scenes carry their own images).
-    this.preloadAnimationsOverride = null;
+    // Decoded images, reused by name across re-runs; handed to each p5
+    // wrapper as its cache.
+    this.preloads_ = {};
     // Guards against overlapping execute() calls (see runProgram/onP5Setup).
     this.executeInFlight_ = false;
     this.executeStartedAt_ = 0;
@@ -199,6 +264,9 @@ export default class SpriteLab2Engine extends SpriteLab {
     // behind must not start a program in it.
     this.destroyed_ = false;
     this.rerunAfterExecute_ = false;
+    this.runId_ = 0;
+    this.aiSetters_ = new Map();
+    this.aiPending_ = new Set();
     // True from a jump trigger until the target runs; repeat triggers are
     // ignored meanwhile.
     this.sceneJumpInFlight_ = false;
@@ -212,92 +280,75 @@ export default class SpriteLab2Engine extends SpriteLab {
     // Settles a pending image-grace wait (see
     // whenAnimationsAreReadyOrGivenUp_).
     this.imageWaitCancel_ = null;
-    // Unsubscribes the watch that re-runs when images arrive after a
-    // give-up (see onImageLoadGiveUp_).
+    // Unsubscribes the watch that re-runs once the images still loading at
+    // a give-up have settled (see onImageLoadGiveUp_).
     this.lateImagesUnsubscribe_ = null;
     // True while nobody can see the playspace (see setDrawPaused).
     this.drawPaused_ = false;
-    // The run's weather kind, set by the set-weather block, and its live
-    // pool, built at the first paint after the kind changes.
-    this.weatherKind_ = 'none';
-    this.weather_ = null;
-    // Bursts in flight (see burstParticles); the spark image, loaded on
-    // the first burst, and a copy of it per palette colour (see sparkFor_).
-    this.bursts_ = [];
-    this.spark_ = null;
-    this.tintedSparks_ = new Map();
-    // The frame the particles last stepped in: a thumbnail capture paints
-    // twice in one frame, and the particles must move once.
-    this.particlesSteppedFrame_ = -1;
+    // The weather and the bursts in flight, drawn inside the paint.
+    this.particles_ = new ParticleLayer();
+    // Where each player stood as its last jump impulse was applied, the
+    // frame of that impulse, and the frame the jump event last fired (see
+    // burstParticles).
+    this.jumpStarts_ = null;
+    this.jumpImpulseFrame_ = -Infinity;
+    this.jumpEventFrame_ = -Infinity;
+    // The show-title block's text and when it goes, in unpaused seconds.
+    this.title_ = null;
   }
 
-  // The spark image in one colour, made once per colour: this p5 recolours
-  // an image by rebuilding a canvas on every draw, too slow per particle.
-  // A p5.Image, not a p5.Graphics: a graphics canvas is scaled by the pixel
-  // density while image() reads it at its logical size, showing one corner.
-  sparkFor_(color) {
-    const image = this.spark_?.image;
-    if (!image) {
-      return undefined;
-    }
-    const key = color.join(',');
-    let tinted = this.tintedSparks_.get(key);
-    if (!tinted) {
-      tinted = this.p5Wrapper.p5.createImage(image.width, image.height);
-      const context = tinted.drawingContext;
-      // The spark is white, so the colour is the whole tint; the image
-      // keeps only its own alpha.
-      context.fillStyle = `rgb(${color.join(',')})`;
-      context.fillRect(0, 0, image.width, image.height);
-      context.globalCompositeOperation = 'destination-in';
-      context.drawImage(image.canvas, 0, 0);
-      this.tintedSparks_.set(key, tinted);
-    }
-    return tinted;
-  }
-
-  /**
-   * The burst block: fling sparks from each sprite the argument names, the
-   * count shared among them; from the stage centre when it names none.
-   * Capped so a block in a loop cannot flood the scene.
-   */
-  burstParticles(count, look, spriteArg) {
-    const view = this.particleView_();
-    if (!view) {
+  /** The title across the middle of the view, over everything, until its
+      time is up; not on the preview frame, as speech bubbles are not. */
+  drawTitle_(library) {
+    const title = this.title_;
+    if (!title || library.isPreviewFrame()) {
       return;
     }
-    if (!this.spark_) {
-      this.spark_ = {image: null};
-      this.p5Wrapper.p5.loadImage(sparkUrl, image => {
-        this.spark_.image = image;
-      });
+    if (library.getUnpausedWorldTime() >= title.until) {
+      this.title_ = null;
+      return;
     }
-    const origins = this.library
-      .getSpriteArray(spriteArg)
-      .map(sprite => ({x: sprite.position.x, y: sprite.position.y}));
-    if (!origins.length) {
-      origins.push({x: view.width / 2, y: view.height / 2});
-    }
-    const inFlight = this.bursts_.reduce((n, b) => n + b.particles.length, 0);
-    const wanted = Math.min(MAX_BURST_COUNT, Math.max(1, Number(count) || 0));
-    const allowed = Math.min(wanted, MAX_BURST_PARTICLES - inFlight);
-    const kind = isBurstLook(look) ? look : 'sparks';
-    // The allowance shared out exactly: the first origins take the extra.
-    const base = Math.floor(allowed / origins.length);
-    const extra = allowed % origins.length;
-    origins.forEach((origin, i) => {
-      const each = base + (i < extra ? 1 : 0);
-      if (each > 0) {
-        this.bursts_.push(createBurst(kind, each, origin, view.gravity));
-      }
-    });
+    const p5 = library.p5;
+    p5.push();
+    p5.textAlign(p5.CENTER, p5.CENTER);
+    p5.textStyle(p5.BOLD);
+    p5.textSize(TITLE_TEXT_PX);
+    p5.stroke('white');
+    p5.strokeWeight(TITLE_STROKE_PX);
+    p5.strokeJoin(p5.MITER);
+    p5.drawingContext.miterLimit = TITLE_MITER_LIMIT;
+    p5.fill('black');
+    p5.text(
+      title.text,
+      TITLE_MARGIN_PX,
+      0,
+      APP_WIDTH - 2 * TITLE_MARGIN_PX,
+      APP_HEIGHT
+    );
+    p5.pop();
   }
 
-  /** The set-weather block: the scene's weather from now until the next
-      set or the end of the run. */
-  setWeather(kind) {
-    this.weatherKind_ = isWeatherKind(kind) ? kind : 'none';
-    this.weather_ = null;
+  /** The burst block: particles from each sprite the argument names. Just
+      after the jump event fires, a player bursts from where it took off:
+      the event fires after the impulse has moved it. */
+  burstParticles(count, look, spriteArg) {
+    const view = this.particleView_();
+    if (view) {
+      const p5 = this.p5Wrapper.p5;
+      const justJumped =
+        p5.frameCount - this.jumpEventFrame_ <= JUMP_EVENT_FRAMES &&
+        p5.frameCount - this.jumpImpulseFrame_ <= JUMP_IMPULSE_FRAMES;
+      this.particles_.burst(
+        p5,
+        look,
+        count,
+        burstBoxes(
+          this.library.getSpriteArray(spriteArg),
+          justJumped ? this.jumpStarts_ : null
+        ),
+        view
+      );
+    }
   }
 
   // The world the particles fly through: its size and gravity; null before
@@ -321,7 +372,7 @@ export default class SpriteLab2Engine extends SpriteLab {
   weatherScene_(view) {
     const bodies = Object.values(this.library.nativeSpriteMap)
       .filter(sprite => sprite.group !== 'walls' && !sprite.removed)
-      .map(bodyBox);
+      .map(sprite => bodyBox(sprite));
     return {
       ...view,
       walls: this.wallsThisFrame_(this.library).map(wallBox),
@@ -332,31 +383,12 @@ export default class SpriteLab2Engine extends SpriteLab {
   // Runs inside the paint, after the sprites, so in a platform scene the
   // particles are in world space under the camera.
   stepAndDrawParticles_() {
-    const weatherOn = this.weatherKind_ !== 'none' || !!this.weather_;
-    if (!weatherOn && !this.bursts_.length) {
-      return;
-    }
     const view = this.particleView_();
-    if (!view) {
-      return;
+    if (view) {
+      this.particles_.stepAndDraw(this.p5Wrapper.p5, view, v =>
+        this.weatherScene_(v)
+      );
     }
-    const p5 = this.p5Wrapper.p5;
-    const step = this.particlesSteppedFrame_ !== p5.frameCount;
-    this.particlesSteppedFrame_ = p5.frameCount;
-    if (weatherOn) {
-      const scene = this.weatherScene_(view);
-      if (!this.weather_ || this.weather_.kind !== this.weatherKind_) {
-        this.weather_ = createWeather(this.weatherKind_, scene);
-      }
-      if (step) {
-        stepWeather(this.weather_, scene);
-      }
-      drawWeather(p5, this.weather_);
-    }
-    if (step) {
-      this.bursts_ = this.bursts_.filter(burst => stepBurst(burst, view));
-    }
-    drawBursts(p5, this.bursts_, color => this.sparkFor_(color));
   }
 
   /**
@@ -379,7 +411,7 @@ export default class SpriteLab2Engine extends SpriteLab {
       return;
     }
     const now = new Date().getTime();
-    if (this.drawPaused_) {
+    if (this.drawPaused_ || this.held_) {
       if (this.library && !this.library.currentPauseStartTime) {
         this.library.startPause(now);
       }
@@ -404,7 +436,7 @@ export default class SpriteLab2Engine extends SpriteLab {
   createLibrary(args) {
     const library = super.createLibrary(args);
     // Fixed for the run: the scene type is set before the run begins.
-    const dimBackground = this.isPlatformScene();
+    const dimBackground = this.usesPlatformPhysics_;
     // Lab2's generated backgrounds (1024px) outresolve the canvas, unlike
     // classic's ~400px library art: resize once to the canvas's physical
     // resolution instead of CoreLibrary's logical 400. A frame (from the
@@ -481,41 +513,71 @@ export default class SpriteLab2Engine extends SpriteLab {
       });
     };
     if (this.usesPlatformPhysics_) {
-      // Sized per SCENE, not per level: one project holds both a platformer
-      // scene (one-cell sprites) and a story scene (large characters).
       // One cell at the default playfield size. A scene with a world
       // overrides this from the prelude with its own cell size, and the
       // grid blocks size their sprites from their own bitmaps.
-      library.defaultSpriteSize = this.isPlatformScene()
-        ? cellSize(DEFAULT_SCENE_GRID_SIZE)
-        : STORY_SCENE_SPRITE_SIZE;
+      library.defaultSpriteSize = cellSize(DEFAULT_SCENE_GRID_SIZE);
       // Landings carry sub-pixel float noise; the classic footing command
       // must not compare contact exactly.
       library.contactEpsilon = CONTACT_EPSILON;
     }
     // Fresh library = fresh run; gravity returns to the default until a
-    // set-gravity block says otherwise. Negative flips the world: players
-    // fall up and land on block undersides and the view's top edge.
+    // set-gravity-direction block says otherwise. Negative flips the world:
+    // players fall up and land on block undersides and the view's top edge.
     this.platformGravity_ = PLATFORM_GRAVITY;
+    this.platformJumpHeight_ = DEFAULT_JUMP_HEIGHT;
     this.notifyControlsChange_();
-    // A fresh run starts with no weather and nothing in flight.
-    this.weatherKind_ = 'none';
-    this.weather_ = null;
-    this.bursts_ = [];
-    library.commands.setWeather = kind => this.setWeather(kind);
+    this.particles_.reset();
+    this.jumpStarts_ = null;
+    this.jumpImpulseFrame_ = -Infinity;
+    this.jumpEventFrame_ = -Infinity;
+    library.commands.setWeather = kind => this.particles_.setWeather(kind);
     library.commands.burstParticles = (count, look, spriteArg) =>
       this.burstParticles(count, look, spriteArg);
+    this.title_ = null;
+    library.commands.showTitle = text => {
+      // A title in a repeating event is reported once, not every frame.
+      const shown = this.title_;
+      if (!(shown && shown.text === String(text)) && this.onSpeech) {
+        this.onSpeech(String(text));
+      }
+      this.title_ = {
+        text: String(text),
+        until: library.getUnpausedWorldTime() + TITLE_SECONDS,
+      };
+    };
     // A new run starts the player's history over, so the spawn is not heard
     // as a move.
     this.forgetPlayer_();
-    library.commands.setPlatformGravity = value => {
-      this.platformGravity_ = Number(value) || 0;
+    library.commands.setPlatformGravityDirection = direction => {
+      const gravity =
+        direction === 'none'
+          ? 0
+          : direction === 'up'
+          ? -PLATFORM_GRAVITY
+          : PLATFORM_GRAVITY;
+      if (gravity !== this.platformGravity_) {
+        // Footing under the old gravity gives no jump under the new one.
+        Object.values(library.nativeSpriteMap).forEach(sprite => {
+          sprite.__slab2Footing = undefined;
+        });
+      }
+      this.platformGravity_ = gravity;
       this.notifyControlsChange_();
+    };
+    library.commands.setPlatformJumpHeight = value => {
+      this.platformJumpHeight_ = Math.max(
+        MIN_JUMP_HEIGHT,
+        Math.min(MAX_JUMP_HEIGHT, Number(value) || 0)
+      );
     };
     // The view eases toward the target zoom a frame at a time (see the
     // platform draw loop below); a fresh run starts back at 1.
     this.cameraZoom_ = 1;
     this.cameraZoomTarget_ = 1;
+    // The world the camera shows, set by each zoomed frame; null until then,
+    // for a scene drawn without the camera.
+    this.bubbleView_ = null;
     // Not reset per run: a restart re-runs the program, and zeroing this here
     // would let the next frame restart again immediately.
     this.lastRestartAt_ = this.lastRestartAt_ || 0;
@@ -531,9 +593,17 @@ export default class SpriteLab2Engine extends SpriteLab {
     const drawLoop = library.commands.executeDrawLoopAndCallbacks;
     library.commands.executeDrawLoopAndCallbacks = function () {
       drawLoop.apply(this, arguments);
+      engine.drawTitle_(this);
       if (engine.frameCaptureArmed_) {
         engine.frameCaptureArmed_ = false;
         engine.settleFrameCaptures_(this.p5.canvas);
+      }
+      if (engine.firstFrameDue_) {
+        engine.firstFrameDue_ = false;
+        if (engine.holdFirstFrame_) {
+          engine.held_ = true;
+          engine.applyDrawPaused_();
+        }
       }
     };
     // Story lanes: placement by name instead of coordinates, sized so two
@@ -557,11 +627,11 @@ export default class SpriteLab2Engine extends SpriteLab {
       }
       return id;
     };
-    // Move existing sprites (e.g. world-placed ones) into the players
-    // group; the per-frame resolver picks them up from there.
-    library.commands.setPlatformPlayer = spriteArg => {
+    // Move existing sprites (e.g. world-placed ones) into a player group;
+    // the per-frame resolver picks them up from there.
+    library.commands.setPlatformPlayer = (spriteArg, group = PLAYER_GROUP) => {
       library.getSpriteArray(spriteArg).forEach(sprite => {
-        sprite.group = 'players';
+        sprite.group = group;
       });
     };
     // Footing in the gravity direction — the resolver's own geometry, so it
@@ -576,25 +646,85 @@ export default class SpriteLab2Engine extends SpriteLab {
       const walls = this.wallsThisFrame_(library);
       const view = {width: p5.width, height: p5.height};
       return library.getSpriteArray(spriteArg).some(sprite => {
-        const gravity =
-          sprite.group === 'players'
-            ? this.platformGravity_
-            : this.bodyGravity_();
+        const gravity = isPlayerGroup(sprite.group)
+          ? this.platformGravity_
+          : this.bodyGravity_();
         return gravity === 0 || test(sprite, walls, view, gravity);
       });
     };
-    // Jump against gravity if any player has footing.
-    library.commands.platformJump = speed => {
+    // Jump against gravity if any player of the group has footing, or lost
+    // it within the last few frames (see JUMP_GRACE_FRAMES).
+    library.commands.platformJump = (speed, group = PLAYER_GROUP) => {
       // Weightless, the player is steered up and down instead.
       if (this.platformGravity_ === 0) {
         return;
       }
-      if (!footing({group: 'players'}, isSupported)) {
+      const up = this.platformGravity_ < 0 ? 1 : -1;
+      const p5 = this.p5Wrapper.p5;
+      const frame = p5 ? p5.frameCount : -Infinity;
+      const supported = footing({group}, isSupported);
+      const dropOf = sprite =>
+        -up * (sprite.position.y - sprite.__slab2Footing.y);
+      // Whether this sprite stood on something within the last
+      // JUMP_GRACE_FRAMES frames, is not rising, and is no higher than, and
+      // at most MAX_GRACE_DROP below, where it stood. A key's handler runs
+      // after its frame's movement is resolved, so for a player standing
+      // this frame, __slab2Footing was written this frame.
+      const inGrace = sprite =>
+        !!sprite.__slab2Footing &&
+        canStartJump(
+          false,
+          frame - sprite.__slab2Footing.frame,
+          -up * sprite.velocity.y
+        ) &&
+        dropOf(sprite) >= -CONTACT_EPSILON &&
+        dropOf(sprite) <= MAX_GRACE_DROP;
+      // When any sprite of the group has footing, every sprite of the group
+      // jumps. When none has, only the sprites in their own grace period
+      // jump.
+      const jumpers = library
+        .getSpriteArray({group})
+        .filter(sprite => supported || inGrace(sprite));
+      if (!jumpers.length) {
         return;
       }
-      const up = this.platformGravity_ < 0 ? 1 : -1;
-      library.getSpriteArray({group: 'players'}).forEach(sprite => {
-        sprite.velocity.y = up * Math.abs(Number(speed) || 0);
+      // TODO: When we support configurable grid sizes (vs. just 10x10),
+      // consider updating the code everywhere we have
+      // library.defaultSpriteSize and cellSize(DEFAULT_SCENE_GRID_SIZE),
+      // which are both 40.
+      const jumpSpeed =
+        speed === undefined
+          ? Math.sqrt(
+              2 *
+                Math.abs(this.platformGravity_) *
+                (this.platformJumpHeight_ + JUMP_CLEARANCE_SQUARES) *
+                (library.defaultSpriteSize || cellSize(DEFAULT_SCENE_GRID_SIZE))
+            )
+          : Math.abs(Number(speed) || 0);
+      if (jumpSpeed === 0) {
+        return;
+      }
+      // Take-off spots serve the jump event, which only the arrow-key
+      // player raises; a player 2 jump must not reset them.
+      if (group === PLAYER_GROUP) {
+        this.jumpStarts_ = new Map();
+        this.jumpImpulseFrame_ = frame;
+      }
+      jumpers.forEach(sprite => {
+        if (group === PLAYER_GROUP) {
+          this.jumpStarts_.set(sprite, {
+            x: sprite.position.x,
+            y: sprite.position.y,
+          });
+        }
+        // A jump in the grace period starts below the footing it left, and
+        // still reaches the height a jump from that footing reaches.
+        const drop = inGrace(sprite) ? dropOf(sprite) : 0;
+        sprite.velocity.y =
+          up * jumpSpeedFromBelow(jumpSpeed, drop, this.platformGravity_);
+        // Without __slab2Footing, the grace period cannot start a second
+        // jump in the air.
+        sprite.__slab2Footing = undefined;
       });
     };
     // A behavior that wants gravity for its sprite marks it for the platform
@@ -606,6 +736,13 @@ export default class SpriteLab2Engine extends SpriteLab {
         sprite.__slab2Body = true;
       });
     };
+    // A behavior marks its sprite for one frame, and the wall collision
+    // leaves it alone.
+    library.commands.passThroughWalls = spriteArg => {
+      library.getSpriteArray(spriteArg).forEach(sprite => {
+        sprite.__slab2PassWalls = true;
+      });
+    };
     library.commands.platformGravity = () => this.platformGravity_;
     library.commands.platformGrounded = spriteArg =>
       footing(spriteArg, isSupported);
@@ -613,6 +750,84 @@ export default class SpriteLab2Engine extends SpriteLab {
       footing(spriteArg, (sprite, walls, view, gravity) =>
         hasSupportAhead(sprite, direction < 0 ? -1 : 1, walls, view, gravity)
       );
+    const playSoundFile = library.commands.playSound;
+    library.commands.playSound = function (url) {
+      const preset = synthPresetOf(url);
+      if (preset) {
+        library.soundLog.push(url);
+        playPreset(preset);
+        return;
+      }
+      return playSoundFile.call(this, url);
+    };
+    library.commands.playSoundEffect = (wave, pitch, length, pattern) => {
+      const effect = asSoundEffect(wave, pitch, length, pattern);
+      if (effect) {
+        playSoundEffect(effect);
+      }
+    };
+    // The physics pass records the player's actions; the events that fire
+    // on them run one frame later.
+    this.playerActionTracker_ = createPlayerActionTracker();
+    this.playerActions_ = new Set();
+    library.commands.whenPlayer = (action, callback) => {
+      if (isPlayerAction(action)) {
+        library.addEvent(PLAYER_ACTION_EVENT, {action}, callback);
+      }
+    };
+    const callbackArgs = library.getCallbackArgListForEvent.bind(library);
+    library.getCallbackArgListForEvent = inputEvent => {
+      if (inputEvent.type !== PLAYER_ACTION_EVENT) {
+        return callbackArgs(inputEvent);
+      }
+      const fires = this.playerActions_.has(inputEvent.args.action);
+      // A burst in a jump handler starts where the player took off; the
+      // handler runs on the interpreter's next tick, so the frame is kept.
+      if (fires && inputEvent.args.action === 'jump' && this.p5Wrapper.p5) {
+        this.jumpEventFrame_ = this.p5Wrapper.p5.frameCount;
+      }
+      return fires ? [{}] : [];
+    };
+    // The say and think bubbles, drawn this lab's way (speechBubble.ts),
+    // inside the part of the world the camera shows.
+    library.drawSpeechBubble = (text, spriteX, spriteY, bubbleType) =>
+      drawSpeechBubble(
+        library.p5,
+        text,
+        spriteX,
+        spriteY,
+        bubbleType,
+        this.bubbleView_ || undefined
+      );
+    // A say block in a repeating event re-adds its bubble every frame, so
+    // only a change in what the sprite says is reported.
+    // The speaker is named as the Images tab names its picture.
+    const speakerName = sprite => {
+      const label = sprite.getAnimationLabel?.();
+      const props =
+        label &&
+        Object.values(getStore().getState().animationList.propsByKey).find(
+          image => image?.name === label
+        );
+      return props ? imageSpokenName(props) : label;
+    };
+    const addSpeechBubble = library.addSpeechBubble;
+    library.addSpeechBubble = function (sprite, text, seconds, bubbleType) {
+      const type = bubbleType || BubbleType.SAY;
+      const repeated = this.speechBubbles.some(
+        bubble =>
+          bubble.sprite === sprite &&
+          bubble.text === text &&
+          (bubble.bubbleType || BubbleType.SAY) === type
+      );
+      const id = addSpeechBubble.apply(this, arguments);
+      if (!repeated && engine.onSpeech) {
+        engine.onSpeech(
+          spokenBubble(speakerName(sprite), String(text), bubbleType)
+        );
+      }
+      return id;
+    };
     library.commands.playMusic = channelId => {
       if (channelId && this.onPlayMusic) {
         this.onPlayMusic(String(channelId));
@@ -641,7 +856,23 @@ export default class SpriteLab2Engine extends SpriteLab {
         warnMissing(opts.animation);
         return null;
       }
-      return addSprite(opts);
+      const id = addSprite(opts);
+      const sprite = id === undefined ? null : library.nativeSpriteMap[id];
+      if (sprite) {
+        // The "when touches" block calls sprite.overlap.
+        const overlap = sprite.overlap.bind(sprite);
+        sprite.overlap = (target, callback) => {
+          const touching = this.platformTouch_(sprite, target);
+          if (touching === undefined) {
+            return overlap(target, callback);
+          }
+          if (touching && callback) {
+            callback(sprite, target);
+          }
+          return touching;
+        };
+      }
+      return id;
     };
     const setAnimation = library.commands.setAnimation;
     library.commands.setAnimation = function (spriteArg, animation) {
@@ -668,10 +899,155 @@ export default class SpriteLab2Engine extends SpriteLab {
           })
       );
     };
-    library.commands.goToExternalScene = sceneKey => {
-      this.triggerSceneJump_(this.onGoToExternalScene, String(sceneKey));
+    getStore().dispatch(clearPrompt());
+    const toChoices = (...values) =>
+      values
+        .filter(choice => choice !== undefined && choice !== null)
+        .map(String)
+        .filter(choice => choice !== '');
+    const promptUser = (promptText, variableName, setterCallback, choices) => {
+      library.registerPrompt(promptText, variableName, setterCallback);
+      // Last prompt always wins, so we only ever have 1 active prompt unlike legacy.
+      library.numActivePrompts = 1;
+      getStore().dispatch(
+        showPrompt({
+          promptText: String(promptText ?? ''),
+          variableName,
+          choices,
+        })
+      );
+    };
+    library.commands.setPrompt = (promptText, variableName, setterCallback) =>
+      promptUser(promptText, variableName, setterCallback);
+    library.commands.setPromptWithChoices = (
+      promptText,
+      variableName,
+      choice1,
+      choice2,
+      choice3,
+      setterCallback
+    ) => {
+      const choices = toChoices(choice1, choice2, choice3);
+      promptUser(
+        promptText,
+        variableName,
+        setterCallback,
+        choices.length ? choices : undefined
+      );
+    };
+    const runId = ++this.runId_;
+    this.aiSetters_ = new Map();
+    // One request per variable at a time, to avoid a flood of requests at once.
+    const pending = (this.aiPending_ = new Set());
+    getStore().dispatch(clearAskAi());
+    const isCurrentRun = () => !this.destroyed_ && runId === this.runId_;
+    // Once per run, not on every pass of a block in a loop.
+    let refusalShown = false;
+    const canAskAi = () => {
+      // The preview re-runs on every edit, so asking there would spend a
+      // student's AI usage keystroke by keystroke. AI blocks wait for Play.
+      if (this.holdFirstFrame_) {
+        return false;
+      }
+      const refusal = askAiRefusal(getStore().getState().currentUser);
+      if (refusal && !refusalShown) {
+        refusalShown = true;
+        getStore().dispatch(askAiFailed(refusal));
+      }
+      return !refusal;
+    };
+    const promptLayers = new PromptLayers();
+    // We only support the prompt blocks when AI is available.
+    const promptCommand =
+      method =>
+      (...args) => {
+        if (canAskAi()) {
+          promptLayers[method](...args);
+        }
+      };
+    library.commands.setSystemPrompt = promptCommand('setSystemPrompt');
+    library.commands.setPersona = promptCommand('setPersona');
+    library.commands.addContext = promptCommand('addContext');
+    library.commands.setOutputFormat = promptCommand('setOutputFormat');
+    library.commands.addConstraint = promptCommand('addConstraint');
+    const askAi = (variableName, setterCallback, request) => {
+      if (pending.has(variableName) || !canAskAi()) {
+        return;
+      }
+      pending.add(variableName);
+      this.registerAiAnswer_(library, variableName, setterCallback);
+      getStore().dispatch(askAiPending());
+      request()
+        .then(
+          text => {
+            if (!isCurrentRun()) {
+              return;
+            }
+            this.deliverAiAnswer_(library, variableName, text);
+          },
+          error => {
+            if (!isCurrentRun()) {
+              return;
+            }
+            getStore().dispatch(askAiFailed(askAiErrorMessage(error)));
+            console.warn(
+              error instanceof AskAiError
+                ? `SpriteLab2: ${error.message}.`
+                : `SpriteLab2: the ask AI block got no answer (${error.message}).`
+            );
+          }
+        )
+        .finally(() => {
+          pending.delete(variableName);
+          if (!pending.size && isCurrentRun()) {
+            getStore().dispatch(askAiAnswered());
+          }
+        });
+    };
+    library.commands.askAI = (promptText, variableName, setterCallback) =>
+      askAi(variableName, setterCallback, () =>
+        askAiText(String(promptText ?? ''), promptLayers.prompt)
+      );
+    library.commands.askAIWithChoices = (
+      promptText,
+      variableName,
+      choice1,
+      choice2,
+      choice3,
+      setterCallback
+    ) => {
+      const question = String(promptText ?? '');
+      const choices = toChoices(choice1, choice2, choice3);
+      askAi(variableName, setterCallback, () =>
+        choices.length
+          ? askAiChoice(question, choices, promptLayers.prompt)
+          : askAiText(question, promptLayers.prompt)
+      );
     };
     return library;
+  }
+
+  registerAiAnswer_(library, variableName, setterCallback) {
+    if (!variableName) {
+      return;
+    }
+    if (library.promptVars[variableName] === undefined) {
+      library.promptVars[variableName] = null;
+    }
+    this.aiSetters_.set(variableName, setterCallback);
+  }
+
+  deliverAiAnswer_(library, variableName, text) {
+    library.promptVars[variableName] = text;
+    this.aiSetters_.get(variableName)?.(text);
+    library.userInputEventCallbacks[variableName]?.userCallbacks.forEach(
+      callback => callback()
+    );
+  }
+
+  onPromptAnswer(variableName, value) {
+    getStore().dispatch(clearPrompt());
+    this.library?.onPromptAnswer(variableName, value);
   }
 
   // Off the interpreter's step: the handler tears down the interpreter this
@@ -792,20 +1168,10 @@ export default class SpriteLab2Engine extends SpriteLab {
   notifyControlsChange_() {
     if (this.onControlsChange) {
       this.onControlsChange({
-        platformer: this.usesPlatformPhysics_ && this.isPlatformScene(),
+        platformer: this.usesPlatformPhysics_,
         gravity: this.platformGravity_,
       });
     }
-  }
-
-  /** Whether the running scene is a platformer: by its type, or by platform
-      blocks in a scene made before scene types. */
-  isPlatformScene() {
-    if (this.sceneType_) {
-      return this.sceneType_ === 'platform';
-    }
-    const code = this.userCode || '';
-    return PLATFORM_SCENE_MARKERS.some(marker => code.includes(marker));
   }
 
   /** Run the given compiled JS program from scratch (creates/recreates p5). */
@@ -821,11 +1187,11 @@ export default class SpriteLab2Engine extends SpriteLab {
    * via execute(); after that it re-runs inside the existing p5 — recreating
    * p5 per edit flickers and races its own async preload callbacks.
    */
-  runProgram(code, referencedImages, sceneType) {
+  runProgram(code, referencedImages, {holdFirstFrame = false} = {}) {
     if (this.destroyed_) {
       return;
     }
-    this.sceneType_ = sceneType;
+    this.holdFirstFrame_ = holdFirstFrame;
     if (code !== undefined) {
       this.setCode(code, referencedImages);
     }
@@ -882,6 +1248,8 @@ export default class SpriteLab2Engine extends SpriteLab {
     super.onP5Setup();
     // A run has begun: the next frame drawn is its first.
     this.frameCaptureArmed_ = this.frameCaptureWaiters_.length > 0;
+    this.firstFrameDue_ = true;
+    this.held_ = false;
     const p5 = this.p5Wrapper.p5;
     const density = Math.ceil(
       CANVAS_DENSITY_FACTOR * (window.devicePixelRatio || 1)
@@ -911,6 +1279,7 @@ export default class SpriteLab2Engine extends SpriteLab {
     if (this.destroyed_) {
       return;
     }
+    stopSoundEffects();
     const p5 = this.p5Wrapper.p5;
     if (!p5) {
       this.execute();
@@ -919,9 +1288,7 @@ export default class SpriteLab2Engine extends SpriteLab {
     // Preload images added since the initial execute() — the costume/
     // background commands silently no-op on unknown names. Already-loaded
     // entries are skipped and trims are cached, so re-runs are cheap.
-    await this.preloadTrimmedImages_(
-      this.preloadAnimationsOverride || getStore().getState().animationList
-    );
+    await this.preloadTrimmedImages_(getStore().getState().animationList);
     p5.allSprites.removeSprites();
     // removeSprites destroyed the edge sprites too; clear the handle so the
     // next edgesCollide/edgesDisplace recreates them instead of colliding
@@ -959,7 +1326,11 @@ export default class SpriteLab2Engine extends SpriteLab {
 
   destroy() {
     this.destroyed_ = true;
+    window.removeEventListener('keydown', this.onCollisionBoxesKey_);
+    stopSoundEffects();
     this.reset();
+    getStore().dispatch(clearPrompt());
+    getStore().dispatch(clearAskAi());
     this.stopTickTimer();
     this.imageWaitCancel_?.();
     this.clearLateImagesWatch_();
@@ -974,11 +1345,15 @@ export default class SpriteLab2Engine extends SpriteLab {
     return this.preloadTrimmedSpriteImages_();
   }
 
-  /**
-   * Wait for the project's images, but not forever: the store never marks
-   * an image whose fetch failed, so after the grace period the run goes
-   * ahead with what has loaded.
-   */
+  // A failed image counts as ready, since it will not arrive: the run goes
+  // ahead without it.
+  areAnimationsReady_() {
+    const list = getStore().getState().animationList;
+    return list.orderedKeys.every(key =>
+      isLoadFromSourceSettled(list.propsByKey[key])
+    );
+  }
+
   whenAnimationsAreReadyOrGivenUp_() {
     if (this.areAnimationsReady_()) {
       return Promise.resolve();
@@ -1005,22 +1380,23 @@ export default class SpriteLab2Engine extends SpriteLab {
     });
   }
 
-  // After a give-up: say what is still missing, and re-run once if it
-  // ever arrives.
+  // After a give-up: say what is still missing, and re-run once every late
+  // image has settled, if any of them loaded.
   onImageLoadGiveUp_() {
     if (this.areAnimationsReady_()) {
       // Ready and timed out in the same tick; nothing is missing.
       return;
     }
     const list = getStore().getState().animationList;
-    const pending = list.orderedKeys
-      .filter(key => !list.propsByKey[key]?.loadedFromSource)
-      .map(key => list.propsByKey[key]?.name || key);
+    const lateKeys = list.orderedKeys.filter(
+      key => !isLoadFromSourceSettled(list.propsByKey[key])
+    );
+    const pending = lateKeys.map(key => list.propsByKey[key]?.name || key);
     console.warn(
       `SpriteLab2: ${pending.join(', ')} did not load within ` +
         `${IMAGE_LOAD_GRACE_MS / 1000}s; running without ` +
         `${pending.length === 1 ? 'it' : 'them'}. Check the Network tab ` +
-        'for failing asset requests.'
+        'for slow or stalled asset requests.'
     );
     this.clearLateImagesWatch_();
     this.lateImagesUnsubscribe_ = getStore().subscribe(() => {
@@ -1032,7 +1408,11 @@ export default class SpriteLab2Engine extends SpriteLab {
       // image clear this instead.
       if (this.isTickTimerRunning()) {
         this.clearLateImagesWatch_();
-        this.rerun();
+        const props = getStore().getState().animationList.propsByKey;
+        // If every late image failed, a re-run would show nothing new.
+        if (lateKeys.some(key => props[key]?.loadedFromSource)) {
+          this.rerun();
+        }
       }
     });
   }
@@ -1062,12 +1442,16 @@ export default class SpriteLab2Engine extends SpriteLab {
     if (this.areAnimationsReady_()) {
       this.clearLateImagesWatch_();
     }
+    this.p5Wrapper.preloadedSprites = this.preloads_;
     const scoped = this.referencedImages
       ? filterAnimationsToNames(animationList, this.referencedImages)
       : animationList;
     const preloaded = await this.p5Wrapper.preloadSpriteImages(
       loadedAnimations(
-        await trimAnimationListImages(scoped, animationNames(animationList))
+        await trimAnimationListImages(scoped, {
+          keepNames: animationNames(animationList),
+          upscalePixelArt: true,
+        })
       ),
       {multiFrame: true}
     );
@@ -1094,8 +1478,7 @@ export default class SpriteLab2Engine extends SpriteLab {
   // Decode one animation by name, mid-run: the escape hatch for a costume
   // name built dynamically, which the scene-scoped preload cannot see.
   async decodeAnimationOnDemand_(name) {
-    const list =
-      this.preloadAnimationsOverride || getStore().getState().animationList;
+    const list = getStore().getState().animationList;
     const key = (list.orderedKeys || []).find(
       k => list.propsByKey[k]?.name === name
     );
@@ -1108,7 +1491,10 @@ export default class SpriteLab2Engine extends SpriteLab {
     };
     await this.p5Wrapper.preloadSpriteImages(
       loadedAnimations(
-        await trimAnimationListImages(single, animationNames(list))
+        await trimAnimationListImages(single, {
+          keepNames: animationNames(list),
+          upscalePixelArt: true,
+        })
       ),
       {multiFrame: true}
     );
@@ -1152,7 +1538,7 @@ export default class SpriteLab2Engine extends SpriteLab {
       // the scene a few pixels out for one frame.
       engine.resolvePlatformPhysics_();
       engine.physicsResolvedThisFrame_ = true;
-      const player = this.getSpriteArray({group: 'players'})[0];
+      const player = this.getSpriteArray({group: PLAYER_GROUP})[0];
       const focus = cameraFocus(zoom, player ? player.position : null);
       if (engine.frameCaptureArmed_) {
         // The picture shows the whole world: drawn at zoom 1, copied by the
@@ -1162,7 +1548,7 @@ export default class SpriteLab2Engine extends SpriteLab {
         engine.drawWorld_(this, 1, cameraFocus(1, null));
         engine.settleFrameCaptures_(p5.canvas);
       }
-      engine.drawWorld_(this, zoom, focus);
+      engine.drawWorld_(this, zoom, focus, collisionBoxesShown());
       this.drawVariableBubbles();
       if (!this.isPreviewFrame()) {
         this.foregroundEffects.forEach(effect => effect.func());
@@ -1174,8 +1560,9 @@ export default class SpriteLab2Engine extends SpriteLab {
     };
   }
 
-  /** Background, sprites and speech bubbles through the camera. */
-  drawWorld_(library, zoom, focus) {
+  /** Background, sprites and speech bubbles through the camera, and the
+      collision boxes if asked for. */
+  drawWorld_(library, zoom, focus, withCollisionBoxes = false) {
     const {p5} = library;
     const {camera} = p5;
     camera.off();
@@ -1185,8 +1572,141 @@ export default class SpriteLab2Engine extends SpriteLab {
     camera.position.y = focus.y;
     camera.on();
     p5.drawSprites();
+    if (withCollisionBoxes) {
+      this.drawCollisionBoxes_(library);
+    }
+    this.bubbleView_ = {
+      x: focus.x - APP_WIDTH / (2 * zoom),
+      y: focus.y - APP_HEIGHT / (2 * zoom),
+      width: APP_WIDTH / zoom,
+      height: APP_HEIGHT / zoom,
+    };
     library.drawSpeechBubbles();
     camera.off();
+  }
+
+  // Whether two sprites touch, where the engine has a rule for the pair;
+  // undefined leaves the pair to the stock overlap test.
+  platformTouch_(sprite, target) {
+    if (!target?.position) {
+      return undefined;
+    }
+    const spriteIsWall = sprite.group === 'walls';
+    const targetIsWall = target.group === 'walls';
+    if (spriteIsWall !== targetIsWall) {
+      const wall = spriteIsWall ? sprite : target;
+      const other = spriteIsWall ? target : sprite;
+      // The boxes besides this wall that `other`'s body could rest against.
+      const otherBoxes = () => [
+        ...this.wallsThisFrame_(this.library)
+          .filter(each => each !== wall)
+          .map(wallBox),
+        ...Object.values(this.library.nativeSpriteMap)
+          .filter(
+            each => each !== other && each.group !== 'walls' && !each.removed
+          )
+          .map(each => this.spriteTouchBody_(each)),
+      ];
+      // The stock test counts any overlap of the whole picture, which is
+      // wider than the body, so it counts a corner brush. It misses a body
+      // that rests on a block without overlapping it.
+      if (
+        touchesWall(
+          this.measuredBox_(other),
+          wall,
+          this.gravityOf_(other),
+          this.usesPlatformPhysics_ ? otherBoxes : undefined
+        )
+      ) {
+        return true;
+      }
+      // In a platform scene sprites are stopped where their bodies meet a
+      // block, so touchesWall alone decides. Outside one nothing stops a
+      // sprite at a block, and the stock test decides when touchesWall says
+      // no.
+      return this.usesPlatformPhysics_ ? false : undefined;
+    }
+    if (spriteIsWall || !this.usesPlatformPhysics_) {
+      return undefined;
+    }
+    return bodiesTouch(
+      this.spriteTouchBody_(sprite),
+      this.spriteTouchBody_(target)
+    );
+  }
+
+  // The sprite's body for a touch with another sprite: anchored at the
+  // bottom of its picture, or at the top under upward gravity. A sprite the
+  // physics does not move is measured the same way, though against blocks
+  // its body stays at the bottom of its picture (see gravityOf_).
+  spriteTouchBody_(sprite) {
+    return bodyBox(
+      this.measuredBox_(sprite),
+      isPlayerGroup(sprite.group) ? this.platformGravity_ : this.bodyGravity_()
+    );
+  }
+
+  // Whether the platform physics moves this sprite: a player, or a sprite a
+  // behavior marked the last time the physics ran (see usePlatformBody).
+  resolvesMovement_(sprite) {
+    return isPlayerGroup(sprite.group) || this.prevBodies_.includes(sprite);
+  }
+
+  // The gravity that says which end of the picture a sprite's body is
+  // anchored at.
+  gravityOf_(sprite) {
+    return isPlayerGroup(sprite.group)
+      ? this.platformGravity_
+      : this.prevBodies_.includes(sprite)
+      ? this.bodyGravity_()
+      : PLATFORM_GRAVITY;
+  }
+
+  // The sprite's box for a touch. A sprite the platform physics moves is
+  // measured at the position the last frame's movement was resolved to:
+  // while events run, its position holds this frame's movement, which is
+  // not resolved yet and can be deep inside a block it will be pushed out
+  // of.
+  measuredBox_(sprite) {
+    const resolved = this.resolvesMovement_(sprite);
+    return {
+      position: (resolved && sprite.__slab2Prev) || sprite.position,
+      width: sprite.width,
+      height: sprite.height,
+      scale: sprite.scale,
+      __slab2Stopped:
+        resolved && this.usesPlatformPhysics_
+          ? sprite.__slab2Stopped ?? 0
+          : undefined,
+    };
+  }
+
+  drawCollisionBoxes_(library) {
+    const {p5} = library;
+    const sprites = Object.values(library.nativeSpriteMap).filter(
+      sprite => sprite.group !== 'walls' && !sprite.removed
+    );
+    p5.push();
+    p5.rectMode(p5.CENTER);
+    p5.strokeWeight(1);
+    collisionOverlayBoxes(
+      sprites,
+      this.wallsThisFrame_(library),
+      sprite => this.gravityOf_(sprite),
+      sprite => !this.resolvesMovement_(sprite),
+      sprite => this.spriteTouchBody_(sprite)
+    ).forEach(box => {
+      const color = COLLISION_BOX_COLORS[box.kind][box.touching ? 1 : 0];
+      if (box.kind === 'spriteTouchBody') {
+        p5.noFill();
+        p5.stroke(...color);
+      } else {
+        p5.noStroke();
+        p5.fill(...color);
+      }
+      p5.rect(box.x, box.y, box.halfW * 2, box.halfH * 2);
+    });
+    p5.pop();
   }
 
   /**
@@ -1214,8 +1734,8 @@ export default class SpriteLab2Engine extends SpriteLab {
       return;
     }
     const p5 = this.p5Wrapper.p5;
-    // Snapshot positions before the stock pass below: the movement
-    // reconstruction must not see its shove.
+    // Each sprite's position as this frame's movement left it, which the
+    // resolver reconstructs the movement from.
     const snapshot = sprite => ({
       sprite,
       x: sprite.position.x,
@@ -1227,23 +1747,25 @@ export default class SpriteLab2Engine extends SpriteLab {
       // Consuming the one-frame mark: see usePlatformBody.
       const marked = sprite.__slab2Body;
       sprite.__slab2Body = false;
-      if (sprite.group === 'players') {
+      if (isPlayerGroup(sprite.group)) {
         players.push(snapshot(sprite));
       } else if (marked) {
         bodies.push(snapshot(sprite));
       }
     });
     // A sprite whose mark stopped arriving (its behavior was removed) is an
-    // ordinary sprite again: upright, and not carrying the resolver's last
-    // fall speed.
+    // ordinary sprite again: upright, and carrying none of the resolver's
+    // fall speed, stop side or nudge.
     this.prevBodies_.forEach(sprite => {
       if (
         !sprite.removed &&
-        sprite.group !== 'players' &&
+        !isPlayerGroup(sprite.group) &&
         !bodies.some(b => b.sprite === sprite)
       ) {
         sprite.mirrorY(1);
         sprite.velocity.y = 0;
+        sprite.__slab2Stopped = undefined;
+        sprite.__slab2Nudge = undefined;
       }
     });
     this.prevBodies_ = bodies.map(b => b.sprite);
@@ -1255,23 +1777,105 @@ export default class SpriteLab2Engine extends SpriteLab {
     );
     const bodyUpright = this.bodyGravity_() < 0 ? -1 : 1;
     bodies.forEach(({sprite}) => sprite.mirrorY(bodyUpright));
-    // Other sprites keep the stock resolver; running it pre-paint means
-    // props draw already resolved.
-    this.library.commands.collide.call(
-      this.library,
-      'collide',
-      {group: ''},
-      {group: 'walls'}
-    );
+    // A sprite the resolver does not move is stopped where its body meets a
+    // block, as the resolver stops the ones it moves. A sprite marked as
+    // passing through walls this frame is left where its behavior put it.
     const walls = this.library.getSpriteArray({group: 'walls'});
+    this.library.getSpriteArray({group: ''}).forEach(sprite => {
+      const passing = sprite.__slab2PassWalls;
+      sprite.__slab2PassWalls = false;
+      if (!passing && !bodies.some(b => b.sprite === sprite)) {
+        pushBodyOutOfWalls(sprite, walls);
+      }
+    });
     const view = {width: p5.width, height: p5.height};
     resolvePlatformPhysics(players, walls, view, this.platformGravity_);
+    // When and where each player last stood on something, for the jump's
+    // grace period. A player moving against gravity has jumped, so it does
+    // not count as standing.
+    const gravity = this.platformGravity_;
+    players.forEach(({sprite}) => {
+      if (
+        gravity !== 0 &&
+        sprite.velocity.y * gravity >= 0 &&
+        isSupported(sprite, walls, view, gravity)
+      ) {
+        sprite.__slab2Footing = {frame: p5.frameCount, y: sprite.position.y};
+      }
+    });
     if (bodies.length) {
       resolvePlatformPhysics(bodies, walls, view, this.bodyGravity_());
     }
     // Both the requested and the resolved positions are known here, so this
-    // is where the observer is fed.
-    this.observePlayer_(players, walls, view);
+    // is where the observer is fed. The arrow-key player is the one heard,
+    // tracked and reported; player 2 only moves.
+    const firstPlayers = players.filter(
+      ({sprite}) => sprite.group === PLAYER_GROUP
+    );
+    this.observePlayer_(firstPlayers, walls, view);
+    this.trackPlayerActions_(firstPlayers, walls, view);
+    this.reportPlayerProgress_(firstPlayers, view);
+  }
+
+  trackPlayerActions_(players, walls, view) {
+    if (!players.length) {
+      this.playerActionTracker_.forget();
+      this.playerActions_ = new Set();
+      return;
+    }
+    const {sprite, x: requestedX, y: requestedY} = players[0];
+    const animation = sprite.animation;
+    this.playerActions_ = this.playerActionTracker_.observe(
+      {
+        sprite,
+        requestedX,
+        requestedY,
+        gravity: this.platformGravity_,
+        walls,
+        view,
+        jumpStarted: this.jumpImpulseFrame_ >= this.p5Wrapper.p5.frameCount - 1,
+        animationFrame: animation ? animation.getFrame() : undefined,
+        animationFrames: animation ? animation.getLastFrame() + 1 : undefined,
+      },
+      Date.now()
+    );
+  }
+
+  reportPlayerProgress_(players, view) {
+    if (!this.onPlayerProgress || !players.length) {
+      return;
+    }
+    const player = players[0].sprite;
+    const half = sprite => ({
+      w: (sprite.width * sprite.scale) / 2,
+      h: (sprite.height * sprite.scale) / 2,
+    });
+    const p = half(player);
+    const touching = [];
+    Object.values(this.library.nativeSpriteMap).forEach(sprite => {
+      if (
+        sprite.removed ||
+        sprite.group === 'walls' ||
+        isPlayerGroup(sprite.group)
+      ) {
+        return;
+      }
+      const s = half(sprite);
+      if (
+        Math.abs(sprite.position.x - player.position.x) < p.w + s.w &&
+        Math.abs(sprite.position.y - player.position.y) < p.h + s.h
+      ) {
+        touching.push(sprite.getAnimationLabel());
+      }
+    });
+    const feet = player.position.y + p.h;
+    this.onPlayerProgress({
+      touching,
+      height: Math.max(0, Math.min(1, (view.height - feet) / view.height)),
+      x: player.position.x,
+      speed: player.speed,
+      nudge: player.__slab2Nudge || 0,
+    });
   }
 
   /** The audio's observer of the player, or null. */
@@ -1380,8 +1984,8 @@ export default class SpriteLab2Engine extends SpriteLab {
    * itself (p5.play would run the whole sheet end to end) and the sprite
    * never changes costume. A player that stops with its toes over a drop
    * holds back from the edge: the jump pose's first frame for a moment,
-   * then standing; moving again re-arms it. Only players can be airborne: patrollers and
-   * props ride the stock resolver and would read as jumping at every seam.
+   * then standing; moving again re-arms it. Only players can be airborne:
+   * patrollers and props would read as jumping at every seam.
    */
   updateCharacterAnimations_() {
     const p5 = this.p5Wrapper.p5;
@@ -1389,8 +1993,7 @@ export default class SpriteLab2Engine extends SpriteLab {
     if (!p5 || !library) {
       return;
     }
-    const list =
-      this.preloadAnimationsOverride || getStore().getState().animationList;
+    const list = getStore().getState().animationList;
     if (this.posesSource_ !== list) {
       this.posesSource_ = list;
       this.posesByName_ = posesByImageName(list);
@@ -1416,11 +2019,13 @@ export default class SpriteLab2Engine extends SpriteLab {
           moving: false,
           teetering: false,
         });
-      const dx = sprite.position.x - state.x;
+      // A sideways move the resolver made to clear a wall overhead neither
+      // turns the character nor counts as walking.
+      const dx = sprite.position.x - state.x - (sprite.__slab2Nudge || 0);
       state.x = sprite.position.x;
       state.facing = nextFacing(state.facing, dx);
       const moving = isMoving(dx);
-      const player = this.usesPlatformPhysics_ && sprite.group === 'players';
+      const player = this.usesPlatformPhysics_ && isPlayerGroup(sprite.group);
       const airborne =
         player && !isSupported(sprite, walls, view, this.platformGravity_);
       if (moving || airborne) {

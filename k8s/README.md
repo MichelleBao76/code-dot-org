@@ -121,10 +121,82 @@ seconds regardless.
 
 During migration, Kubernetes can start with `low` while existing workers
 continue consuming both priorities. To move all low-priority work to Kubernetes,
-the existing workers must also be configured to consume only high priorities.
+the existing workers must also be configured to consume only high priorities:
+set `active_job_worker_max_priority: 9` for them (`config/<env>.yml.erb`,
+`globals.yml`, or `CDO_ACTIVE_JOB_WORKER_MAX_PRIORITY`) and restart them with
+`bin/restart-active-job-workers`.
 
 Run `bundle exec ruby k8s/bin/verify-worker-priorities` to check Helm modes,
 generated worker commands, and invalid values without a cluster or database.
+
+## Active Job autoscaling
+
+The chart can create a KEDA `ScaledObject` and `TriggerAuthentication` for the
+worker Deployment. KEDA owns the resulting HPA. Dashboard autoscaling remains
+independent. Autoscaling is disabled by default. The shared KEDA installation
+is deployed separately by `k8s-gitops`; this chart only supplies workload
+resources.
+
+Example autoscaling config for the Active Job worker deployment:
+
+```yaml
+activeJobWorker:
+  priorityMode: low
+  terminationGracePeriodSeconds: 2100
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 4
+    jobsPerReplica: 1
+    pollingInterval: 30
+    awsRegion: us-east-1
+```
+
+### Generate test work
+
+`AutoscalingTestJob` occupies one worker by sleeping for a requested integer
+duration from 0 to 1800 seconds. It defaults to the low-priority queue and
+inherits the normal Active Job metrics. It exercises queue scaling and job
+draining; it does not simulate CPU or database load.
+
+Deploy the class to every worker that can consume the test database, including
+legacy workers, before enqueueing. In a Rails console connected to the isolated
+test environment, enqueue a bounded batch:
+
+```ruby
+run_id = "keda-#{SecureRandom.uuid}"
+jobs = Array.new(12) do
+  AutoscalingTestJob.perform_later(run_id: run_id, duration_seconds: 180)
+end
+puts({run_id: run_id, job_ids: jobs.map(&:job_id)}.to_json)
+```
+
+Use `duration_seconds: 1800` for the long-job drain test. Use
+`AutoscalingTestJob.set(priority: 9)` or `.set(priority: 10)` before
+`perform_later` to test the priority boundary.
+
+The job emits JSON `started` and `completed` events through `CDO.log` to stdout.
+Each includes the run ID, Active Job ID, hostname (normally the pod name), PID,
+requested duration, and UTC timestamp. Filter on `namespace=autoscaling_test_job`
+and the run ID. Completion is logged only after the sleep returns; it does not
+prove the queue row was deleted. Check the queue as well when verifying drain.
+The job installs no signal handlers, so Delayed Job retains its normal
+finish-current-job behavior on SIGTERM.
+
+Pass `fail: true` to make the job raise after the sleep, in place of logging
+`completed`. The `started` event is still logged, so a failing job records which
+worker took it. Use one job of each kind as a smoke test of a worker's metrics,
+logs and error reports:
+
+```ruby
+AutoscalingTestJob.perform_later(run_id: 'smoke-success', duration_seconds: 0)
+AutoscalingTestJob.perform_later(run_id: 'smoke-failure', duration_seconds: 0, fail: true)
+```
+
+Each should add one to the `PerformCount` metric in the `code-dot-org/ActiveJob`
+CloudWatch namespace, with `Outcome` of `success` or `failure`, and the `Host`
+and `Platform` of the worker that ran it. The failing job also leaves one failed
+`delayed_jobs` row and one error report.
 
 ## Non-local clusters
 
@@ -138,3 +210,33 @@ See the
 for cluster creation and the
 [`k8s-gitops` README](https://github.com/code-dot-org/k8s-gitops/blob/main/README.md)
 for Argo CD deployment structure.
+
+### AWS identity
+
+Every pod the chart runs (worker, dashboard, one-shot jobs) uses the
+ServiceAccount named by `serviceAccount.name`, `cdo-app` by default. The chart
+creates it unless `serviceAccount.create` is false. The name is fixed rather
+than derived from the release because the IAM trust policy spells it out as
+`system:serviceaccount:<namespace>:cdo-app`; the chart assumes one release per
+namespace.
+
+On EKS the pods get AWS credentials through IAM Roles for Service Accounts
+(IRSA). `k8s-gitops` creates one role per envType, `codeai-k8s-app-<envType>`,
+with Crossplane, and sets `serviceAccount.annotations` in the envType values to
+`eks.amazonaws.com/role-arn: <that role>`. The EKS pod identity webhook then
+injects `AWS_ROLE_ARN`, `AWS_WEB_IDENTITY_TOKEN_FILE`, and `AWS_REGION` into
+each container at admission, and the AWS SDK's default credential chain
+assumes the role. IMDS stays disabled (`AWS_EC2_METADATA_DISABLED`), so a pod
+without the annotation has no AWS credentials at all rather than the node's.
+
+The annotation is read only when a pod is admitted, so the chart hashes
+`serviceAccount.annotations` into the pod template; changing the role ARN rolls
+the pods. The Kubernetes API token is not mounted (`automountServiceAccountToken:
+false`); the webhook adds its own token volume for STS, independent of that
+setting.
+
+The role's policy lives in `k8s-gitops`
+(`apps/infra/standard-envtypes/chart/templates/aws/`). It is the legacy
+CloudFormation `CDOPolicy` minus what a worker never does, with S3 scoped to
+named buckets. Jobs that need a new AWS permission change that policy, not the
+chart.

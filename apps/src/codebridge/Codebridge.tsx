@@ -18,11 +18,12 @@ import {useAiChatDisabledState} from '@cdo/apps/aichat/hooks/useAiChatDisabledSt
 import {ChatButtonData, ResponseSchemaSettings} from '@cdo/apps/aichat/types';
 import {ChatAsset} from '@cdo/apps/aichat/types/assets';
 import type {JsonVideoFileMetadata} from '@cdo/apps/jsonVideo/jsonVideoPrompt';
-import {aiTutorModelId} from '@cdo/apps/lab2/ai/ai-tutor-model-id';
+import {aiTutorModelParametersFor} from '@cdo/apps/lab2/ai/ai-tutor-model-id';
 import {START_SOURCES} from '@cdo/apps/lab2/constants';
 import {useFlaggedImage} from '@cdo/apps/lab2/hooks/useFlaggedImage';
 import useLifecycleNotifier from '@cdo/apps/lab2/hooks/useLifecycleNotifier';
 import {getAppOptionsEditBlocks} from '@cdo/apps/lab2/projects/utils';
+import {isProjectOwner} from '@cdo/apps/lab2/redux/lab2ReduxSelectors';
 import {ProjectSources} from '@cdo/apps/lab2/types';
 import {LifecycleEvent} from '@cdo/apps/lab2/utils/LifecycleNotifier';
 import FlaggedImageModal from '@cdo/apps/sharedComponents/FlaggedImageModal';
@@ -90,13 +91,21 @@ export const Codebridge = React.memo(
     const hasSubmittedPredictResponse = useAppSelector(
       state => state.predictLevel.hasSubmittedResponse
     );
-    const {disabled: aiTutorDisabled} = useAiChatDisabledState({
+    const {disabled: aiTutorDisabledByAccess} = useAiChatDisabledState({
       appName,
       clientType: AiChatClientTypes.AI_TUTOR,
-      selectedModelId: aiTutorModelId,
+      selectedModelId: aiTutorModelParametersFor(
+        levelProperties.aiTutorModelParameters
+      ).selectedModelId,
       isPredictLevel: !!levelProperties.predictSettings?.isPredictLevel,
       hasSubmittedPredictResponse,
     });
+    const isNotStandaloneProjectOwner =
+      !useAppSelector(isProjectOwner) && !!levelProperties.isProjectLevel;
+    const aiTutorDisabled =
+      !!levelProperties.hideAiTutor ||
+      aiTutorDisabledByAccess ||
+      isNotStandaloneProjectOwner;
 
     // Adds keyboard shortcuts for Editor (1), Run (2), and Console (3)
     // which are preceded by Control (Windows/Linux) or Command (macOS).
@@ -234,6 +243,7 @@ export const Codebridge = React.memo(
           <InnerLayout
             isProjectLevel={levelProperties.isProjectLevel}
             isWidgetView={levelProperties.widgetView}
+            isShowcaseView={!!levelProperties.showcaseView && !isStartMode}
           />
         </div>
       </CodebridgeContextProvider>

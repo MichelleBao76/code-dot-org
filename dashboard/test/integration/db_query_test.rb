@@ -25,7 +25,7 @@ class DBQueryTest < ActionDispatch::IntegrationTest
         level_source: create(:level_source, level: level)
       )
 
-      assert_cached_queries(20) do
+      assert_cached_queries(21) do
         get course_unit_lesson_script_level_path(
           course_course_name: script.get_original_unit_group.name,
           unit_position: 1,
@@ -121,7 +121,7 @@ class DBQueryTest < ActionDispatch::IntegrationTest
       sl = script.script_levels[2]
       params = {program: 'fake program', testResult: 0, result: 'false'}
 
-      assert_cached_queries(9) do
+      assert_cached_queries(8) do
         post milestone_path(
           user_id: student.id,
           script_level_id: sl.id,

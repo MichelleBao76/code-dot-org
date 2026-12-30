@@ -238,6 +238,7 @@ Dashboard::Application.routes.draw do
           post 'code_review_groups', to: 'sections#set_code_review_groups'
           post 'code_review_enabled', to: 'sections#set_code_review_enabled'
           post 'ai_chat_access_level', to: 'sections#set_ai_chat_access_level'
+          post 'ai_challenge_enabled', to: 'sections#set_ai_challenge_enabled'
           get 'suggested_lesson'
         end
         collection do
@@ -343,7 +344,7 @@ Dashboard::Application.routes.draw do
 
     resources :p, path: '/p/', only: [:index] do
       collection do
-        ProjectsController::STANDALONE_PROJECTS.each do |key, value|
+        Policies::StandaloneProjects.all.each do |key, value|
           get '/' + key.to_s, to: 'projects#redirect_legacy', key: value[:name], as: key.to_s
         end
         get '/', to: redirect('/projects')
@@ -368,7 +369,7 @@ Dashboard::Application.routes.draw do
 
     resources :projects, path: '/projects/', only: [:index] do
       collection do
-        ProjectsController::STANDALONE_PROJECTS.each do |key, _|
+        Policies::StandaloneProjects.all.each do |key, _|
           get "/#{key}", to: 'projects#load', key: key.to_s, as: "#{key}_project"
           get "/#{key}/new", to: 'projects#create_new', key: key.to_s, as: "#{key}_project_create_new"
 
@@ -440,6 +441,13 @@ Dashboard::Application.routes.draw do
       end
     end
 
+    resources :ailab_datasets, only: [:index, :new, :create, :edit, :destroy], constraints: {id: /[A-Za-z0-9_-]+/} do
+      member do
+        get :csv
+        get :metadata
+      end
+    end
+
     resources :levels do
       collection do
         get 'get_filtered_levels'
@@ -448,6 +456,11 @@ Dashboard::Application.routes.draw do
       member do
         get 'get_rubric'
         get 'embed_level'
+        # The widget2 editor's old address; see Widget2Controller#edit.
+        get 'edit_blocks/widget2_sources', to: redirect {|_, request|
+          id = request.params[:widget2]
+          Widget2Helper.valid_widget2_id?(id) ? "/widget2/#{id}/edit" : '/widget2'
+        }
         get 'edit_blocks/:type', to: 'levels#edit_blocks', as: 'edit_blocks'
         get 'edit_exemplar', to: 'levels#edit_exemplar', as: 'edit_exemplar'
         get 'build_quiz_questions'
@@ -471,7 +484,7 @@ Dashboard::Application.routes.draw do
       end
     end
 
-    resources :quiz_questions, only: [:index, :show, :update] do
+    resources :quiz_questions, only: [:index, :show, :create, :update] do
       collection do
         get 'course_unit_search'
       end
@@ -493,6 +506,7 @@ Dashboard::Application.routes.draw do
     resources :course_offerings, only: [:edit, :update], param: 'key' do
       collection do
         get 'quick_assign_course_offerings'
+        get 'recommended_course_offerings'
       end
     end
 
@@ -616,6 +630,8 @@ Dashboard::Application.routes.draw do
       end
     end
 
+    resources :adaptive_pathways, only: [:show, :update], constraints: {id: /[a-z0-9][a-z0-9_-]{0,63}/}
+
     resources :jit_pl_concepts, only: [:new, :create, :edit, :update, :destroy] do
       resources :jit_pl_misconceptions, only: [:create, :update, :destroy] do
         resources :jit_pl_exemplars, only: [:create, :update, :destroy]
@@ -687,6 +703,7 @@ Dashboard::Application.routes.draw do
     resources :standards, only: [] do
       collection do
         get :search
+        get :frameworks
       end
     end
 
@@ -1033,6 +1050,7 @@ Dashboard::Application.routes.draw do
     get 'professional-learning/workshops_as_organizer_for_pl_page', to: 'pd/professional_learning#workshops_as_organizer_for_pl_page'
     get 'professional-learning/workshops_as_program_manager_for_pl_page', to: 'pd/professional_learning#workshops_as_program_manager_for_pl_page'
     get 'professional-learning/regional_workshop_data/:zip_code', to: 'pd/professional_learning#regional_workshop_data'
+    get 'professional-learning/workshop_catalog_data', to: 'pd/professional_learning#workshop_catalog_data'
 
     namespace :pd do
       # React-router will handle sub-routes on the client.
@@ -1123,7 +1141,8 @@ Dashboard::Application.routes.draw do
     # Mutating actions kept out of the GET wildcard below: a GET would skip
     # CSRF verification.
     api_post_only_methods = [:import_classlink_classroom]
-    api_methods -= api_post_only_methods
+    api_explicitly_routed_methods = [:mass_progress_reset]
+    api_methods -= api_post_only_methods + api_explicitly_routed_methods
 
     namespace :dashboardapi, module: :api do
       api_methods.each do |action|
@@ -1144,6 +1163,7 @@ Dashboard::Application.routes.draw do
     get '/dashboardapi/script_standards/:script', to: 'api#script_standards'
     get '/api/teacher_panel_progress/:section_id', to: 'api#teacher_panel_progress'
     get '/api/teacher_panel_section', to: 'api#teacher_panel_section'
+    post '/api/mass_progress_reset', to: 'api#mass_progress_reset'
     get '/dashboardapi/section_level_progress/:section_id', to: 'api#section_level_progress', as: 'section_level_progress'
     get '/api/user_progress/:script', to: 'api#user_progress', as: 'user_progress'
     get '/api/user_app_options/:script/:lesson_position/:level_position/:level', to: 'api#user_app_options', as: 'user_app_options'
@@ -1332,6 +1352,7 @@ Dashboard::Application.routes.draw do
         get 'cfu_responses/:lesson_id', controller: :student_snapshots, action: :cfu_responses # GET /student_snapshots/cfu_responses/{lesson_id}?student_id=123
         get 'exemplar_code/:lesson_id', action: :exemplar_code # GET /student_snapshots/exemplar_code/{lesson_id}
         get 'units/:unit_id/lessons/:lesson_id/students/:student_id/code', action: :student_code # GET /student_snapshots/units/:unit_id/lessons/:lesson_id/students/:student_id/code
+        get 'units/:unit_id/lessons/:lesson_id/students/:student_id/adaptive', action: :adaptive # GET /student_snapshots/units/:unit_id/lessons/:lesson_id/students/:student_id/adaptive
         get 'ai_generated_lesson_feedback', controller: :student_snapshots, action: :ai_generated_lesson_feedback # GET /student_snapshots/ai_generated_lesson_feedback
         get 'lesson_insight', controller: :student_snapshots, action: :lesson_insight # GET /student_snapshots/lesson_insight
         get 'student_has_work_in_lesson', controller: :student_snapshots, action: :student_has_work_in_lesson # GET /student_snapshots/student_has_work_in_lesson
@@ -1417,6 +1438,7 @@ Dashboard::Application.routes.draw do
     get '/form/:path', to: 'foorm/simple_survey_forms#show'
 
     get 'widget2', to: 'widget2#index'
+    get 'widget2/:widget2_id/edit', to: 'widget2#edit'
     post 'widget2/:widget2_id/update_code', to: 'widget2#update_code'
     post 'widget2/new', to: 'widget2#new'
 
@@ -1499,6 +1521,8 @@ Dashboard::Application.routes.draw do
 
     get '/ai_prompt_management/get_prompt', to: 'ai_prompt_management#get_prompt'
     post '/ai_observability/add_internal_ai_tutor_dataset_item', to: 'ai_observability#add_internal_ai_tutor_dataset_item'
+    post '/adaptive/traces', to: 'adaptive_traces#create'
+    get '/adaptive/prompts/:key', to: 'adaptive_prompts#show'
 
     resources :aichat_requests, only: [:create, :update]
     post '/aichat_request/start_chat_completion', to: 'aichat_requests#start_chat_completion'
@@ -1507,10 +1531,6 @@ Dashboard::Application.routes.draw do
     post '/aichat_events/log_chat_event', to: 'aichat_events#log_chat_event'
     post '/aichat_events/submit_teacher_feedback', to: 'aichat_events#submit_teacher_feedback'
     get '/aichat_events/chat_history', to: 'aichat_events#chat_history'
-
-    # Lab2 Sprite Lab scenes UI variant: cross-project scene jumps.
-    get '/sprite_lab2/section_scenes', to: 'sprite_lab2#section_scenes'
-    get '/sprite_lab2/external_scenes', to: 'sprite_lab2#external_scenes'
 
     post '/aichat/find_toxicity', to: 'aichat#find_toxicity'
 
@@ -1529,12 +1549,22 @@ Dashboard::Application.routes.draw do
     resources :aidiff_artifacts, only: [:index, :create]
 
     resources :user_practice_problem_attempts, only: [:index, :update, :create, :show]
-    resources :practice_problems, only: [:index, :show]
+    resources :practice_problems, only: [:index, :show, :create, :update, :destroy] do
+      collection do
+        post 'generate'
+      end
+    end
 
     resources :quiz_attempts, only: [:index, :create, :update]
+    resource :adaptive_progress, controller: :adaptive_progress, only: [:show] do
+      get 'ai_metrics'
+      put 'steps/:step_id/progress', action: :update_progress, as: :step_progress
+      put 'steps/:step_id/generated_instructions', action: :update_generated_instructions, as: :step_generated_instructions
+      put 'steps/:step_id/validation_history', action: :update_validation_history, as: :step_validation_history
+    end
     resources :quiz_question_responses, only: [:create]
 
-    resources :challenges, only: [:index, :show] do
+    resources :challenges, only: [:index, :show, :create, :update, :destroy] do
       member do
         get :starter_image
       end
@@ -1545,6 +1575,7 @@ Dashboard::Application.routes.draw do
       end
       member do
         post :evaluate
+        patch :approve
       end
       # The signed-in viewer's emoji reactions on this response. The emoji
       # name (e.g. "heart") is the member id, so removing a reaction is a

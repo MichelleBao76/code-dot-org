@@ -55,7 +55,7 @@ import {
 import {TOOLBOX_BLOCKS} from '@cdo/apps/lab2/constants';
 import {useBlocklySettings} from '@cdo/apps/lab2/hooks/useBlocklySettings';
 import {useLevelActivityMetrics} from '@cdo/apps/lab2/hooks/useLevelActivityMetrics';
-import useLevelEditMode from '@cdo/apps/lab2/hooks/useLevelEditMode';
+import useLevelMode from '@cdo/apps/lab2/hooks/useLevelMode';
 import {setPageError} from '@cdo/apps/lab2/lab2Redux';
 import Lab2Registry from '@cdo/apps/lab2/Lab2Registry';
 import {ProgressManagerContext} from '@cdo/apps/lab2/progress/ProgressContainer';
@@ -167,6 +167,7 @@ const DanceView: React.FunctionComponent<{
 
   const guideMode = levelProperties.guideMode;
   const musicChannelId = useMusicProject();
+  const isInUnit = useAppSelector(state => !!state.progress.scriptName);
   const usingMusicProject =
     guideMode === 'instructions' ||
     (guideMode === 'aiCodeGenerate' && !!musicChannelId);
@@ -204,7 +205,7 @@ const DanceView: React.FunctionComponent<{
     };
   }, [currentSongMetadata, loadedMusicProject, guideMode]);
 
-  const WorkspaceAlert = useLevelEditMode<DanceLevelProperties>(
+  const WorkspaceAlert = useLevelMode<DanceLevelProperties>(
     levelProperties.id,
     !!levelProperties.projectTemplateLevelName,
     useCallback(
@@ -254,6 +255,10 @@ const DanceView: React.FunctionComponent<{
     [mergeSources]
   );
 
+  // Sources saved from the workspace. An effect can see an older one after a
+  // newer save, so every one is kept, not just the last.
+  const [savedSources] = useState(() => new WeakSet<object>());
+
   const saveBlocks = useCallback(
     (forceSave = false) => {
       if (!workspace.current) {
@@ -262,9 +267,10 @@ const DanceView: React.FunctionComponent<{
       const blocks = Blockly.serialization.workspaces.save(
         workspace.current
       ) as BlocklySource;
+      savedSources.add(blocks);
       mergeSources({source: blocks}, forceSave);
     },
-    [mergeSources]
+    [mergeSources, savedSources]
   );
 
   const runProgram = useCallback(async () => {
@@ -445,7 +451,12 @@ const DanceView: React.FunctionComponent<{
   }, [dispatch, guideMode, readonlyWorkspace, levelProperties, theme]);
 
   useEffect(() => {
-    if (!workspace.current) {
+    // Skip our own saves: this effect can run well after the save, and by
+    // then reloading would discard edits made since, mid-drag included.
+    if (
+      !workspace.current ||
+      savedSources.has(currentSources.source as object)
+    ) {
       return;
     }
     const blocks = Blockly.serialization.workspaces.save(workspace.current);
@@ -471,6 +482,7 @@ const DanceView: React.FunctionComponent<{
     guideMode,
     onFlyoutGenerated,
     currentSources,
+    savedSources,
   ]);
 
   useEffect(() => {
@@ -522,7 +534,8 @@ const DanceView: React.FunctionComponent<{
         .loadProject(
           guideMode === 'instructions'
             ? defaultMetadata.channelId
-            : musicChannelId!
+            : musicChannelId!,
+          isInUnit
         )
         .then(() => setLoadedMusicProject(true))
         .catch(error => {
@@ -535,7 +548,7 @@ const DanceView: React.FunctionComponent<{
           );
         });
     }
-  }, [usingMusicProject, musicChannelId, guideMode, dispatch]);
+  }, [usingMusicProject, musicChannelId, guideMode, isInUnit, dispatch]);
 
   // Set up the ProgramExecutor
   useEffect(() => {

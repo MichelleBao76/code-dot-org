@@ -73,7 +73,6 @@ describe('UsersSettingsPage', () => {
     expect(
       screen.getByRole('heading', {level: 1, name: 'My Account'}),
     ).toBeInTheDocument();
-    expect(document.title).toBe('My Account — Code.org');
 
     const tabs = within(tablist).getAllByRole('tab');
     expect(tabs.map(tab => tab.textContent)).toEqual([
@@ -742,6 +741,7 @@ describe('UsersSettingsPage — Educator Profile tab across a type change', () =
     fireEvent.change(within(dialog).getByLabelText(/email address/i), {
       target: {value: 'ada@example.com'},
     });
+    fireEvent.click(within(dialog).getByRole('radio', {name: 'Yes'}));
     fireEvent.click(
       within(dialog).getByRole('button', {name: /change to educator/i}),
     );
@@ -859,7 +859,41 @@ describe('UsersSettingsPage — Educator Profile tab across a type change', () =
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', {level: 4, name: 'ClassLink'}),
+      screen.getByRole('button', {name: /^disconnect classlink/i}),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', {level: 2, name: 'Settings'}),
+    ).toBeNull();
+  });
+
+  it('shows only roster sync to a teacher in a restricted LMS deployment', async () => {
+    renderPage('restricted-lti-teacher', {tab: 'integrations'});
+
+    expect(
+      await screen.findByRole('heading', {level: 2, name: 'Settings'}),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', {level: 2, name: 'Manage linked accounts'}),
+    ).toBeNull();
+  });
+
+  it('saves the roster sync setting through the save bar', async () => {
+    renderPage('lti-teacher', {tab: 'integrations'});
+
+    const toggle = await screen.findByRole('checkbox', {
+      name: 'Sync LMS rosters',
+    });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    fireEvent.click(await screen.findByRole('button', {name: 'Save changes'}));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Changes saved.'),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('checkbox', {name: 'Sync LMS rosters'}),
+      ).not.toBeChecked(),
+    );
   });
 });

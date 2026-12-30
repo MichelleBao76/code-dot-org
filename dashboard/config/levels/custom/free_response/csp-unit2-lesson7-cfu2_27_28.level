@@ -1,0 +1,28 @@
+<FreeResponse>
+  <config><![CDATA[{
+  "published": true,
+  "game_id": 52,
+  "created_at": "2026-10-21T15:58:45.000Z",
+  "level_num": "custom",
+  "user_id": 18602,
+  "properties": {
+    "encrypted": "false",
+    "title": "Check your understanding",
+    "long_instructions": "A program includes these two lines:\r\n\r\n```\r\ncan_enter = has_ticket and age >= 13\r\ncan_enter = has_ticket or age >= 13\r\n```\r\n\r\nNotice the second line is the same as the first, but with `or` instead of `and`. Assume `has_ticket` is `True` and `age` is 10.\r\n\r\nDoes the value of `can_enter` change between line 1 and line 2? Explain your reasoning, including what `has_ticket` and `age >= 13` each evaluate to.",
+    "stay_on_level_after_submit": "false",
+    "height": "50",
+    "placeholder": "Type response here",
+    "encrypted_solution": "fRDzxV3Ierr/zhhpwMs1h0NIjtSzwbSobObgEHdTNLfpMigbKF5dpKjtbisj\nsKsPWHLpoeYzrlgdOo0yFyMbXUEeI4pdcz+hIzrV5tSw3cxGKzVfkry33RJp\ndBSeFzJmjWpHb+2kk4e7IWhvbEXTm/Zq7u3z0UC4xn8Q3MApTwsuup7BWLgm\nGOpsZarftvRBpSsshXy0YwS+C4UN1QxjrEP2ztoXLJ/QmRVJeDkzlXAmQ88h\nzyb5uG5anF44qwWUcPmLP3HHg1LnMvnFZjpBU/0CA92fGwkZLnLl7anfrjVT\n89u621+qqoV503HPFFq1+6WvEAZMPVh9xUNC9LJAOGFegtVDwtwUgogatM6h\nSAoGP+ngcIaMQAFd+h8rAAlqPjbH/MPW6srT/NX8e34pkxx0mmHL+LIMTcQg\nEX09yRkTk8vdx4cNWlNzMlvPiDOBTwRXIIbuvuUtaV3aMZmW0U7aoeZThM9Y\nFRUM4KU4E1faVSsUzV8hxDv1n58KXtOO/jpOsxhOPnqHh8lPEX0Te2dq0BHd\nXBF6DnQe9HaENmFCIao/kq02/qmZUbrzzmiogg/93rXwxm8O9b46XxTBHUCB\n/o/cAZIQzz9Y77Y+rldpRJug5T8DW9x05w+1nZIw5FFqX0r0/kVpcGaQtkMU\nj0pxKIChXLVRDBMtpNuCL+UcnQkohQ6/WkuW+pH55ZVp\n",
+    "allow_user_uploads": "false",
+    "submittable": "false",
+    "peer_reviewable": "false",
+    "optional": "false",
+    "allow_multiple_attempts": "false",
+    "skip_dialog": true,
+    "skip_sound": true
+  },
+  "audit_log": "[{\"changed_at\":\"2026-10-21 15:58:51 +0000\",\"changed\":[],\"changed_by_id\":18602,\"changed_by_email\":\"angelina+levelbuilder@code.org\"},{\"changed_at\":\"2026-12-19 05:45:56 +0000\",\"changed\":[\"long_instructions\"],\"changed_by_id\":19378,\"changed_by_email\":\"cody.diliberto@code.org\"},{\"changed_at\":\"2026-12-19 05:46:30 +0000\",\"changed\":[\"encrypted_solution\"],\"changed_by_id\":19378,\"changed_by_email\":\"cody.diliberto@code.org\"}]",
+  "level_concept_difficulty": {
+  }
+}]]></config>
+</FreeResponse>

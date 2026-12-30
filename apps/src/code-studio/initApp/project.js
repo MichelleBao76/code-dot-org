@@ -384,14 +384,14 @@ var projects = (module.exports = {
   },
 
   /**
-   * Allows admin user to reset abuse score to 0 and then saves the project.
+   * Resets the current project's abuse score to 0. Returns the request promise.
    */
   adminResetAbuseScore() {
-    const channelId = this.getCurrentId();
-    if (!channelId) {
-      return;
-    }
-    HttpClient.post(`/v3/channels/${channelId}/abuse/delete`, '', true);
+    return HttpClient.post(
+      `/v3/channels/${this.getCurrentId()}/abuse/delete`,
+      '',
+      true
+    );
   },
 
   /**
@@ -593,10 +593,13 @@ var projects = (module.exports = {
   // gamelab levels.
   // Hide Share/Remix for studio app because converting studio level to standalone project
   // is problematic.
+  // Hide Share/Remix for Neighborhood levels because the standalone javalab
+  // project level is Theater, so a remixed copy cannot run Neighborhood code.
   shouldHideShareAndRemix() {
     const appType = appOptions.app;
     return (
       (appOptions.level && appOptions.level.hideShareAndRemix) ||
+      (appOptions.level && appOptions.level.csaViewMode === 'neighborhood') ||
       (appOptions.embed &&
         (appType === 'applab' ||
           appType === 'gamelab' ||

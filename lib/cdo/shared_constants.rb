@@ -22,6 +22,11 @@ module SharedConstants
   GLOBAL_EDITION_EXCLUDED_PATHS = Cdo::GlobalEdition::EXCLUDED_PATHS.to_a
 
   STATSIG_STABLE_ID_KEY = 'statsig_stable_id'
+  STATSIG_STABLE_ID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}'.freeze
+
+  # Product name the CodeAI mobile app gives itself in its web view's user
+  # agent, the same on every platform.
+  MOBILE_APP_NAME = 'CodeAIMobileApp'.freeze
 
   # Used to communicate different types of levels.
   LEVEL_KIND = OpenStruct.new(
@@ -107,59 +112,16 @@ module SharedConstants
     {ABUSE_THRESHOLD: 15}
   )
 
-  # This list of project types can be shared by anyone regardless of their age or sharing setting.
-  ALWAYS_PUBLISHABLE_PROJECT_TYPES = %w(
-    artist
-    frozen
-    playlab
-    gumball
-    iceage
-    infinity
-    minecraft_adventurer
-    minecraft_designer
-    minecraft_hero
-    minecraft_aquatic
-    starwars
-    starwarsblocks
-    starwarsblocks_hour
-    flappy
-    bounce
-    sports
-    basketball
-    artist_k1
-    playlab_k1
-    dance
-    poetry
-    poetry_hoc
-    thebadguys
+  # Project types that can be submitted to the featured project gallery.
+  ALL_PUBLISHABLE_PROJECT_TYPES = %w(
     music
     pythonlab
+    quest_builder
   ).freeze
 
-  # For privacy reasons, App Lab and Game Lab can only be shared if certain conditions are met.
-  # These project types can be shared if: the user is >= 13 years old and their teacher has NOT
-  # disabled sharing OR the user is < 13 and their teacher has enabled sharing.
-  CONDITIONALLY_PUBLISHABLE_PROJECT_TYPES = %w(
-    applab
-    gamelab
-  ).freeze
-
-  # For privacy reasons, sprite lab projects can only be published if they are not in "restricted share mode".
-  # This mode is triggered if the user is a student and has uploaded an image to their project.
+  # Project types that cannot be remixed while in "restricted share mode", which is
+  # triggered when a student uploads an image to their project.
   RESTRICTED_PUBLISH_PROJECT_TYPES = %w(spritelab).freeze
-
-  UNPUBLISHABLE_PROJECT_TYPES = %w(
-    algebra_game
-    calc
-    eval
-    minecraft_codebuilder
-    weblab
-  )
-
-  ALL_PUBLISHABLE_PROJECT_TYPES =
-    ALWAYS_PUBLISHABLE_PROJECT_TYPES + CONDITIONALLY_PUBLISHABLE_PROJECT_TYPES + RESTRICTED_PUBLISH_PROJECT_TYPES
-
-  ALL_PROJECT_TYPES = ALL_PUBLISHABLE_PROJECT_TYPES + UNPUBLISHABLE_PROJECT_TYPES
 
   # The status of a featured project based on it's `featured_at` and `unfeatured_at` properties.
   FEATURED_PROJECT_STATUS = OpenStruct.new(
@@ -747,7 +709,7 @@ module SharedConstants
   # Current song manifest file name for Dance Party. Note that different manifests
   # can be tested using query params (?manifest=...), but once this value is updated
   # the default manifest will change for all users.
-  DANCE_SONG_MANIFEST_FILENAME = 'songManifest2026.json'
+  DANCE_SONG_MANIFEST_FILENAME = 'songManifest2026_v2.json'
 
   # We should always specify a version for the LLM so the results don't unexpectedly change.
   # reference: https://platform.openai.com/docs/models/gpt-3-5.
@@ -755,6 +717,8 @@ module SharedConstants
   EVALUATE_STUDENT_LEARNING_MODEL_VERSION = 'gpt-4o-mini-2024-07-18'
   STUDENT_SNAPSHOT_MODEL_VERSION = 'gpt-4o-mini-2024-07-18'
   PERSONALIZATION_MODEL_VERSION = 'gpt-4o-mini-2024-07-18'
+  # Tutor+ only. OpenAI publishes no dated snapshot of this model.
+  LESSON_DEEP_DIVE_MODEL_VERSION = 'gpt-6-luna'
 
   AI_EVALUATION_TYPES = {
     SINGLE_STUDENT: 'single_student',
@@ -870,6 +834,10 @@ module SharedConstants
     GEMINI_2_5_PRO: "gemini-2.5-pro",
     GEMINI_2_5_FLASH_IMAGE: "gemini-2.5-flash-image",
     GEMINI_3_1_FLASH_IMAGE: "gemini-3.1-flash-image",
+    GPT_5_6_LUNA: "gpt-5.6-luna",
+    GPT_6_LUNA: "gpt-6-luna",
+    GEMINI_3_1_FLASH_LITE: "gemini-3.1-flash-lite",
+    GEMINI_3_5_FLASH_LITE: "gemini-3.5-flash-lite",
   }
 
   # Models served via the Google Gemini API. This is about routing — which
@@ -882,30 +850,85 @@ module SharedConstants
     AI_CHAT_MODEL_IDS[:GEMINI_2_5_PRO],
     AI_CHAT_MODEL_IDS[:GEMINI_2_5_FLASH_IMAGE],
     AI_CHAT_MODEL_IDS[:GEMINI_3_1_FLASH_IMAGE],
+    AI_CHAT_MODEL_IDS[:GEMINI_3_1_FLASH_LITE],
+    AI_CHAT_MODEL_IDS[:GEMINI_3_5_FLASH_LITE],
   ].freeze
 
-  # Models only available to users in the US
-  # (see User::AiAccessible#can_use_aichat_model?). Kept separate from the list
-  # above, which is about which provider serves a model.
-  AI_CHAT_US_ONLY_MODEL_IDS = AI_CHAT_GEMINI_MODEL_IDS
+  AI_CHAT_PROVIDERS = {
+    GOOGLE: "google",
+    OPENAI: "openai",
+  }
+
+  # The `reason` field of a 429 body from Rails.
+  AI_CHAT_RATE_LIMIT_REASONS = {
+    DAILY_LIMIT: "daily_limit",
+  }
+
+  # Models absent here (Mistral, served from SageMaker) are never blocked.
+  AI_CHAT_PROVIDER_BY_MODEL_ID = AI_CHAT_GEMINI_MODEL_IDS.to_h {|id| [id, AI_CHAT_PROVIDERS[:GOOGLE]]}.
+    merge(
+      AI_CHAT_MODEL_IDS[:CHATGPT] => AI_CHAT_PROVIDERS[:OPENAI],
+      AI_CHAT_MODEL_IDS[:GPT_5_6_LUNA] => AI_CHAT_PROVIDERS[:OPENAI],
+      AI_CHAT_MODEL_IDS[:GPT_6_LUNA] => AI_CHAT_PROVIDERS[:OPENAI],
+    ).
+    freeze
+
+  # Unavailable to users outside the US
+  AI_CHAT_US_ONLY_PROVIDERS = [AI_CHAT_PROVIDERS[:GOOGLE]].freeze
+
+  # For Level's SQL scope, which matches on model id.
+  AI_CHAT_US_ONLY_MODEL_IDS = AI_CHAT_PROVIDER_BY_MODEL_ID.
+    select {|_, provider| AI_CHAT_US_ONLY_PROVIDERS.include?(provider)}.
+    keys.
+    freeze
+
+  # Image models: the gateway has no fallback that produces images.
+  AI_CHAT_GEMINI_IMAGE_MODEL_IDS = [
+    AI_CHAT_MODEL_IDS[:GEMINI_2_5_FLASH_IMAGE],
+    AI_CHAT_MODEL_IDS[:GEMINI_3_1_FLASH_IMAGE],
+  ].freeze
 
   AI_CHAT_CLIENT_TYPES = {
     AI_CHAT_LAB: "ai-chat-lab",
     # AI Tutor in levels and on standalone projects.
     AI_TUTOR: "ai-tutor",
-    FLOW_LAB: "flow-lab",
+    # Requests are refused unless the user is a levelbuilder.
+    INTERNAL: "internal",
     LESSON_DEEP_DIVE: "lesson-deep-dive",
     # The adaptive pathway shell's own generation calls (instructions, validation, routing).
     ADAPTIVE: "adaptive",
+    # Spoken descriptions of Python Lab theater output, for screen reader users.
+    THEATER_DESCRIPTION: "theater-description",
+    # Levelbuilder curriculum generator pages (lessons/:id/generate and the unit scope).
+    CURRICULUM_GENERATOR: "curriculum-generator",
+    # The Sprite Lab 2 "ask AI" block. Levelbuilders only for now.
+    SPRITELAB_ASK_AI: "spritelab-ask-ai",
   }
+
+  # Prompts the adaptive shell may fetch; AdaptivePromptsController maps each to a Langfuse prompt.
+  ADAPTIVE_PROMPT_KEYS = {
+    STEP_INSTRUCTIONS: "step-instructions",
+    PROJECT_GENERATION: "project-generation",
+  }.freeze
 
   AI_CHAT_READ_TIMEOUTS = {
     AI_CHAT_CLIENT_TYPES[:AI_CHAT_LAB] => 30,
     AI_CHAT_CLIENT_TYPES[:AI_TUTOR] => 30,
-    AI_CHAT_CLIENT_TYPES[:FLOW_LAB] => 60,
+    AI_CHAT_CLIENT_TYPES[:INTERNAL] => 60,
     AI_CHAT_CLIENT_TYPES[:LESSON_DEEP_DIVE] => 60,
     AI_CHAT_CLIENT_TYPES[:ADAPTIVE] => 30,
+    AI_CHAT_CLIENT_TYPES[:THEATER_DESCRIPTION] => 30,
+    AI_CHAT_CLIENT_TYPES[:CURRICULUM_GENERATOR] => 30,
+    AI_CHAT_CLIENT_TYPES[:SPRITELAB_ASK_AI] => 30,
   }
+
+  AI_GATEWAY_ACCESS_TOKEN_LIFETIME_SECONDS = 60
+
+  # Client types the gateway may serve from a fallback provider when the user's provider is blocked.
+  AI_GATEWAY_FALLBACK_CLIENT_TYPES = [
+    AI_CHAT_CLIENT_TYPES[:ADAPTIVE],
+    AI_CHAT_CLIENT_TYPES[:AI_TUTOR],
+  ].freeze
 
   AICHAT_METRICS_NAMESPACE = 'GenAICurriculum'.freeze
 
@@ -923,6 +946,14 @@ module SharedConstants
     ENABLED: 'enabled',
     DISABLED: 'disabled',
     ESSENTIAL_ONLY: 'essential_only',
+  }.freeze
+
+  # Why the server refuses a user the Sprite Lab 2 ask AI blocks.
+  SPRITELAB_ASK_AI_REFUSALS = {
+    OFF: 'off',
+    NOT_IN_PILOT: 'not_in_pilot',
+    NO_ACCESS: 'no_access',
+    REGION_BLOCKED: 'region_blocked',
   }.freeze
 
   # The degree to which a curriculum depends on AI chat features.
@@ -1081,14 +1112,27 @@ module SharedConstants
 
     # === WEATHER & CLIMATE ===
     # SECURITY: Weather APIs are generally reliable and well-maintained
-    'api.open-meteo.com',          # Weather data - Public API
-    'api.weather.gov',             # US National Weather Service - Public API
-    'api.weatherapi.com',          # Weather data - API key required 🔑
-    'api.openweathermap.org',      # Weather data - API key required 🔑
-    'api.waqi.info',               # Air quality data - API key required 🔑
-    'dataservice.accuweather.com', # Weather data - API key required 🔑
-    'data.weather.gov.hk',         # Hong Kong weather
-    'noaa.gov',                    # Weather/climate data - API key required 🔑
+    'api.open-meteo.com',                     # Weather data - Public API
+    'air-quality-api.open-meteo.com',         # Air quality forecasts - Public API
+    'archive-api.open-meteo.com',             # Historical weather - Public API
+    'climate-api.open-meteo.com',             # Climate projections - Public API
+    'ensemble-api.open-meteo.com',            # Ensemble forecasts - Public API
+    'flood-api.open-meteo.com',               # River discharge forecasts - Public API
+    'geocoding-api.open-meteo.com',           # Place name lookup - Public API
+    'historical-forecast-api.open-meteo.com', # Archived past forecasts - Public API
+    'marine-api.open-meteo.com',              # Ocean wave forecasts - Public API
+    'previous-runs-api.open-meteo.com',       # Earlier model runs - Public API
+    'satellite-api.open-meteo.com',           # Solar radiation - Public API
+    'seasonal-api.open-meteo.com',            # Seasonal forecasts - Public API
+    'single-runs-api.open-meteo.com',         # Archived single model run data - Public API
+    'api.weather.gov',                        # US National Weather Service - Public API
+    'api.weatherapi.com',                     # Weather data - API key required 🔑
+    'api.openweathermap.org',                 # Weather data - API key required 🔑
+    'api.waqi.info',                          # Air quality data - API key required 🔑
+    'dataservice.accuweather.com',            # Weather data - API key required 🔑
+    'data.weather.gov.hk',                    # Hong Kong weather
+    'opendataapi.dmi.dk',                     # Danish Meteorological Institute - Public API
+    'noaa.gov',                               # Weather/climate data - API key required 🔑
 
     # === PLACES & GEOGRAPHY ===
     # SECURITY: Geographic APIs are generally safe for educational use
@@ -1187,4 +1231,18 @@ module SharedConstants
 
   # Raster formats that are safe to process with ImageMagick, supported in assets, and supported by Azure AI Content Safety.
   SAFE_AND_SUPPORTED_IMAGE_TYPES = %w(image/gif image/jpeg image/png image/webp).freeze
+
+  # STI class names of every concrete quiz question subtype.
+  QUIZ_QUESTION_TYPES = %w(MultipleChoiceQuestion FreeResponseQuestion MultipleSelectQuestion MatchQuestion).freeze
+
+  QUIZ_PURPOSES = %w(exam exam_simulation practice check_for_understanding).freeze
+
+  # Most questions one question bank search returns.
+  QUIZ_QUESTION_BANK_MAX_LIMIT = 80
+
+  # A shorter autocomplete search matches nothing.
+  AUTOCOMPLETE_MIN_WORD_LENGTH = 3
+
+  # Most results one autocomplete search returns.
+  AUTOCOMPLETE_MAX_LIMIT = 40
 end

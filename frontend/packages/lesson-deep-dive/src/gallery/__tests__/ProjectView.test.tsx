@@ -35,12 +35,14 @@ const detail: ChallengeResponseDetail = {
   student_feedback: 'Great explanation!',
   evaluation_status: 'success',
   is_final: true,
+  approved: false,
   created_at: '2026-08-10T12:00:00Z',
   assets: [
     {
       id: 3,
       asset_type: 'whiteboard_image',
       download_url: 'https://s3.example/board.png',
+      expired: false,
     },
   ],
   reactions: [],

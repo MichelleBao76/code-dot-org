@@ -34,6 +34,21 @@ test('the Integrations tab is hidden from an account that cannot manage linked a
   await expect(page.getByRole('tab', {name: 'Integrations'})).toHaveCount(0);
 });
 
+test('a disconnect blocked for want of another login says why', async ({
+  page,
+}) => {
+  await gotoLoaded(page, 'lti-only-teacher');
+  await page.getByRole('tab', {name: 'Integrations'}).click();
+
+  const disconnect = page.getByRole('button', {
+    name: /^disconnect powerschool/i,
+  });
+  await expect(disconnect).toBeDisabled();
+  await expect(disconnect).toHaveAccessibleDescription(
+    /Add a password or another linked account/,
+  );
+});
+
 test('Save button submits on Enter when focused', async ({page}) => {
   await gotoLoaded(page);
   await page.getByLabel(/Display name/).fill('Grace');
@@ -146,6 +161,25 @@ test('critical flows work at 400% zoom (320px reflow) without horizontal scroll'
   await expect(page.getByRole('dialog', {name: /update email/i})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('the Update email dialog asks for the current password when the account has one', async ({
+  page,
+}) => {
+  await gotoLoaded(page, 'teacher');
+  await page.getByRole('button', {name: 'Update email'}).click();
+  const dialog = page.getByRole('dialog', {name: /update email/i});
+  await expect(dialog.getByLabel('Current password')).toBeVisible();
+});
+
+test('the Update email dialog asks for no password on a provider-only account', async ({
+  page,
+}) => {
+  await gotoLoaded(page, 'sso-teacher');
+  await page.getByRole('button', {name: 'Update email'}).click();
+  const dialog = page.getByRole('dialog', {name: /update email/i});
+  await expect(dialog.getByLabel('New email')).toBeVisible();
+  await expect(dialog.getByLabel('Current password')).toHaveCount(0);
 });
 
 // DSCO Checkbox hides its real input as position:absolute/opacity:0 stretched

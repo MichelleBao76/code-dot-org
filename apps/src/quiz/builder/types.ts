@@ -1,79 +1,166 @@
-export interface QuizQuestionChoice {
-  id: string;
-  text: string;
-}
+import {
+  QuizPage,
+  QuizPurpose,
+  QuizQuestionItem,
+  QuizQuestionType,
+} from '../types';
 
-// A subset of the Ruby Standard#summarize_for_lesson_edit payload - the
-// fields the builder reads today. The rest ride along untyped.
+// The fields read from Standard#summarize_for_lesson_edit.
 export interface StandardSummary {
   frameworkShortcode: string;
+  frameworkName: string;
   shortcode: string;
   description: string;
 }
 
-// Mirrors the QuizQuestion model. `type` is the STI class name;
-// MultipleChoiceQuestion is the only one so far.
-export interface QuizQuestion {
-  id: number;
-  type: string;
+interface QuizQuestionSharedFields {
   questionName: string;
   questionTitle: string;
-  choices: QuizQuestionChoice[];
-  correctChoiceId: string | null;
+  description: string | null;
   explanation: string | null;
   standards: StandardSummary[];
 }
 
-// A QuizQuestion as the builder endpoints return it (GET /levels/:id/
-// quiz_configuration and a placement create): the question plus the
-// placement and cross-quiz usage context that
-// QuizQuestionSerialization#quiz_question_json adds.
-export interface QuizBuilderQuestion extends QuizQuestion {
-  attachedToOtherQuizzes: boolean;
-  usedInPublishedUnit: boolean;
-  page: number | null;
+// A card edits either choice type as a ChoiceQuestionDraft.
+export interface MultipleChoiceFields extends QuizQuestionSharedFields {
+  type: 'MultipleChoiceQuestion';
+  choices: QuizQuestionItem[];
+  correctChoiceId: string | null;
 }
 
-// A negative id marks a question that has been added locally
-// and hasn't posted to the server yet - real ids are
-// database-assigned and always positive.
+export interface MultipleSelectFields extends QuizQuestionSharedFields {
+  type: 'MultipleSelectQuestion';
+  choices: QuizQuestionItem[];
+  correctChoiceIds: string[];
+}
+
+// Multiple choice holds at most one correct id.
+export interface ChoiceQuestionDraft extends QuizQuestionSharedFields {
+  type: 'MultipleChoiceQuestion' | 'MultipleSelectQuestion';
+  choices: QuizQuestionItem[];
+  correctChoiceIds: string[];
+}
+
+export interface FreeResponseDraft extends QuizQuestionSharedFields {
+  type: 'FreeResponseQuestion';
+}
+
+export interface MatchPair {
+  id: string;
+  items: [QuizQuestionItem, QuizQuestionItem];
+}
+
+export interface MatchDraft extends QuizQuestionSharedFields {
+  type: 'MatchQuestion';
+  pairs: MatchPair[];
+}
+
+export type QuizQuestionPayload =
+  | MultipleChoiceFields
+  | MultipleSelectFields
+  | FreeResponseDraft
+  | MatchDraft;
+
+export type QuizQuestionDraft =
+  | ChoiceQuestionDraft
+  | FreeResponseDraft
+  | MatchDraft;
+
+export function isChoiceQuestionDraft(
+  draft: QuizQuestionDraft
+): draft is ChoiceQuestionDraft {
+  return (
+    draft.type === 'MultipleChoiceQuestion' ||
+    draft.type === 'MultipleSelectQuestion'
+  );
+}
+
+export function isMultipleSelectDraft(draft: QuizQuestionDraft): boolean {
+  return draft.type === 'MultipleSelectQuestion';
+}
+
+export function isMatchDraft(draft: QuizQuestionDraft): draft is MatchDraft {
+  return draft.type === 'MatchQuestion';
+}
+
+// QuizQuestionSerialization#quiz_question_json, without page.
+export type QuizBuilderQuestion = QuizQuestionPayload & {
+  id: number;
+  attachedToOtherQuizzes: boolean;
+  // Unused by other quizzes and unanswered.
+  deletable: boolean;
+  usedInPublishedUnit: boolean;
+};
+
+// As GET /quiz_questions returns it.
+export type BankQuestion = QuizBuilderQuestion & {
+  page: number | null;
+  attached: boolean;
+};
+
+// Unsaved local questions have negative ids.
 export function isPendingQuestionId(id: number): boolean {
   return id < 0;
 }
 
-// The fields a per-question editor can change.
-export interface QuizQuestionEditableFields {
-  questionName: string;
-  questionTitle: string;
-  choices: QuizQuestionChoice[];
-  correctChoiceId: string | null;
-  explanation: string | null;
+export interface QuizPlacement {
+  quizQuestionId: number;
+  page: number;
+  position: number;
 }
 
-// What useQuizBuilderQuestions exposes.
+export type QuizBuilderPage = QuizPage<QuizBuilderQuestion>;
+
+export interface QuizConfigurationData {
+  displayName?: string;
+  customIntroText?: string;
+  timeLimitMinutes?: number;
+  showCorrectness: boolean;
+  revealAnswerExplanation: boolean;
+  showIntroScreen: boolean;
+  purpose?: QuizPurpose;
+  allowMultipleAttempts: boolean;
+  showQuestionsAfterSubmit: boolean;
+}
+
 export interface QuizBuilderQuestionsState {
+  // In page order.
   questions: QuizBuilderQuestion[];
+  pages: QuizBuilderPage[];
   isLoading: boolean;
+  hasLoaded: boolean;
+  isSavingQuiz: boolean;
   error: string | null;
-  // The question `error` is about, or null for a load failure - general,
-  // not about any existing question. A caller uses this to show the error
-  // on that question's card instead of globally.
+  // The question `error` belongs to, or null for a general error.
   errorQuestionId: number | null;
-  // Adds a placeholder question to local state only, on the given page.
-  addPendingQuestion: (page: number) => number;
-  // Resolves with the saved question's id on success. For a pending
-  // question this is its first save, which creates it server-side and
-  // replaces the negative id with the real one; otherwise it's a normal
-  // update, which may itself resolve with a different id (see
-  // useQuizBuilderQuestions for why). On failure, resolves undefined (with
-  // `error` set) and leaves `questions` untouched, so a caller can keep
-  // showing the user's unsaved edits.
+  hasUnsavedLayout: boolean;
+  // Bumped by each successful save; the question bank refetches on it.
+  bankRefreshKey: number;
+  // Inserts an empty page at atPage, or at the end.
+  addPage: (atPage?: number) => void;
+  movePage: (page: number, offset: -1 | 1) => void;
+  // Only deletes an empty page.
+  deletePage: (page: number) => void;
+  // Moves within its page.
+  moveQuestion: (id: number, offset: -1 | 1) => void;
+  // Appends to the other page.
+  moveQuestionToPage: (id: number, page: number) => void;
+  // Adds an unsaved question locally and returns its id.
+  addPendingQuestion: (page: number, type: QuizQuestionType) => number;
+  // Adds a bank question to the end of a page, locally.
+  addBankQuestion: (question: QuizBuilderQuestion, page: number) => void;
+  // Resolves with the saved id (new on create or fork), or undefined.
   saveQuestion: (
     id: number,
-    payload: QuizQuestionEditableFields
+    payload: QuizQuestionPayload
   ) => Promise<number | undefined>;
-  // For a pending question, just drops it from local state. Otherwise
-  // detaches it from the quiz server-side first.
-  removeQuestion: (id: number) => Promise<boolean>;
+  // Removes question from the quiz. Save quiz also deletes it if
+  // `permanently` is set or the question was created since the load.
+  removeQuestion: (
+    id: number,
+    options: {permanently: boolean}
+  ) => Promise<boolean>;
+  // Resolves false on failure, including a stale quiz version.
+  saveQuiz: (config?: Partial<QuizConfigurationData>) => Promise<boolean>;
   load: () => Promise<void>;
 }

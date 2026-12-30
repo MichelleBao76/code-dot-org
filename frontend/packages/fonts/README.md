@@ -9,7 +9,7 @@ This package contains the fonts used by Code.org.
 
 ## Font Awesome
 
-The `loader/index.ts` file defines the CDN links and setup for **Font Awesome Pro** icons used across the Code.org
+The `fontAwesome/index.ts` file defines the CDN links and setup for **Font Awesome Pro** icons used across the Code.org
 sites.  
 We rely on the **Font Awesome Pro Kit** to provide a consistent set of icons that can be accessed globally via
 CSS imports.
@@ -28,12 +28,18 @@ Font Awesome allows us to include a wide variety of icon types such as:
 
 ## Updating FontAwesome Files
 
-If you are looking to update the FontAwesome files in the `injectFontAwesome` function in `loader/index.ts`, you'll need to do the following steps.
+An agent skill automates everything after the browser download: `.agents/skills/update-fontawesome-kit/SKILL.md`.
+The manual steps below remain the reference.
+
+If you are looking to update the FontAwesome files in the `injectFontAwesome` function in `fontAwesome/index.ts`, you'll need to do the following steps.
 If you want more information on how FontAwesome expects us to set things up, see the "Host Yourself - Webfonts" instructions [here](https://fontawesome.com/docs/web/setup/host-yourself/webfonts), and supplement with the "Version 4 Compatibility" instructions listed there as well. [link](https://fontawesome.com/docs/web/setup/host-yourself/webfonts#version-4-compatibility)
 
 1. **Download css and webfont files from FontAwesome.**
-   Sign in with our shared dev account, find our "Code.org Kit" (as of May 2026 we are using the kit 'Code.org FontAwesome Kit v6 (Current)'), then click "Download Web Files" from the "Self-Host on the Web" option.
+   Sign in with our shared dev account, find our "Code.org Kit" (as of November 2026 we are using the kit 'Code.org FontAwesome Kit v7', version 7.3.1), then click "Download Web Files" from the "Self-Host on the Web" option.
    This should produce a download of a superset of files you'll need to upload to S3 (we only use the css and webfont directories).
+   The v7 download omits the v4 compatibility files even with the kit's "Compatibility with Older Versions" setting on, and curriculum content still uses v4 class names that depend on them.
+   The skill's `update.mjs` adds them; by hand, take them from the [Font Awesome Free release](https://github.com/FortAwesome/Font-Awesome) tag matching the kit version: `css/v4-shims{,.min}.css`, `css/v4-font-face{,.min}.css` and `webfonts/fa-v4compatibility.woff2`.
+   In both `v4-shims` files replace `"Font Awesome 7 Free"` with `"Font Awesome 7 Pro"`, the family our Pro `regular.css` defines.
 2. Once you've downloaded the kit, **look up the current unix timestamp and update relative paths for font files referenced in CSS to be absolute paths** to URLs where the font files will be located. You'll only need to upload the `css` and `webfonts` directories. You'll upload them to `cdo-dsco` bucket -- see an example of how updated CSS would look with absolute paths, and the folder structure in S3.
 
 **Example CSS with absolute paths**
@@ -56,7 +62,7 @@ If you want more information on how FontAwesome expects us to set things up, see
 5. Update the URLs referencing the font files to use the new timestamped url. The files that must be updated are:
 
 - [frontend/packages/component-library-styles/font.scss](/frontend/packages/component-library-styles/font.scss)
-- [frontend/packages/fonts/src/loader/index.ts](/frontend/packages/fonts/src/loader/index.ts)
+- [frontend/packages/fonts/src/fontAwesome/index.ts](/frontend/packages/fonts/src/fontAwesome/index.ts)
 - [shared/css/font.scss](/shared/css/font.scss)
 
 If we end up changing the location of these files in S3 outside of the `cdo-dsco` bucket, we may need to update CORS settings. More documentation on those changes are in [this Slack thread](https://codeai.slack.com/archives/C03CK49G9/p1681500978173639).
@@ -69,4 +75,4 @@ As of April 2026, these files were referenced in the following places:
 
 **Usages of shared strings**
 
-- pegasus: `frontend/packages/fonts/src/loader/index.ts`
+- pegasus: `frontend/packages/fonts/src/fontAwesome/index.ts`

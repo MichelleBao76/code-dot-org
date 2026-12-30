@@ -22,6 +22,9 @@ class QuizAttemptsController < ApplicationController
         # Only a verified instructor also sees the correct answer and its explanation.
         reveal_answer_explanation: can?(:reveal_quiz_attempt_answers, :quiz_attempt)
       )
+    elsif attempt&.level&.lesson_lock_readonly_for?(current_user, attempt.unit_id)
+      # The teacher has released the lesson read-only ("Show answers").
+      render json: quiz_attempt_json(attempt, show_correctness: true, reveal_answer_explanation: true)
     else
       render json: attempt && quiz_attempt_json(attempt)
     end
@@ -36,6 +39,7 @@ class QuizAttemptsController < ApplicationController
     level = Quiz.find(params[:levelId])
     unit = Unit.find(params[:unitId])
     raise ActiveRecord::RecordNotFound unless level.script_levels.exists?(script_id: unit.id)
+    return render_locked if level.lesson_lock_closed_attempts_for?(current_user, unit.id)
 
     # Unique index is the integrity guarantee; retry so a concurrent create
     # resumes the "winner"'s row instead of 400ing.
@@ -68,6 +72,7 @@ class QuizAttemptsController < ApplicationController
   def update
     attempt = QuizAttempt.find(params[:id])
     raise ActiveRecord::RecordNotFound unless attempt.user_id == current_user.id
+    return render_locked if attempt.level&.lesson_lock_closed_attempts_for?(current_user, attempt.unit_id)
 
     # The client's current answer for each question it's answered - this
     # wins over what was autosaved.
@@ -85,7 +90,9 @@ class QuizAttemptsController < ApplicationController
         # Re-save every response, not just missing ones - submit is the
         # authoritative grade regardless of any earlier per-question write.
         QuizQuestion.where(id: in_quiz_question_ids).find_each do |question|
-          response_data = submitted_responses[question.id.to_s] ||
+          submitted = submitted_responses[question.id.to_s]
+          # Non-Hash data is ignored, as in QuizQuestionResponsesController#create.
+          response_data = (submitted.is_a?(Hash) ? submitted : nil) ||
             stored_responses_by_question_id[question.id]&.response_data || {}
           grade_and_save_response!(attempt, question, response_data)
         end
@@ -103,6 +110,10 @@ class QuizAttemptsController < ApplicationController
     render status: :ok, json: quiz_attempt_json(attempt)
   rescue StandardError => exception
     render status: :bad_request, json: {error: exception.message}
+  end
+
+  private def render_locked
+    render status: :forbidden, json: {error: 'lesson is locked'}
   end
 
   private def latest_attempt(level_id, unit_id, user = current_user)
@@ -136,17 +147,22 @@ class QuizAttemptsController < ApplicationController
       )&.map do |result|
         {
           quizQuestionId: result[:quiz_question_id],
-          selectedChoiceId: result[:selected_choice_id],
+          questionType: result[:quiz_question_type],
+          # Its shape depends on questionType.
+          responseData: result[:response_data],
+          answered: result[:answered],
           correct: result[:correct],
           explanation: result[:explanation],
-          correctChoiceId: result[:correct_choice_id]
+          # Its fields depend on questionType.
+          **result[:answer_key]
         }
       end,
       # nil once submitted - use questionResults instead.
       questionResultsInProgress: attempt.question_results_in_progress&.map do |question_result|
         {
           quizQuestionId: question_result[:quiz_question_id],
-          selectedChoiceId: question_result[:selected_choice_id]
+          questionType: question_result[:quiz_question_type],
+          responseData: question_result[:response_data]
         }
       end
     }
